@@ -1,0 +1,13 @@
+name: replace-in-files
+files:
+  - ".*"
+  - "*"
+  - "**/*.go"
+  - "!rif.config.yaml"
+replacements:
+  - from: /golang-cli-description/g
+    to: Cd to any path.
+  - from: /golang-cli/g
+    to: ${PROJECT_NAME}
+  - from: /gocli/g
+    to: cx

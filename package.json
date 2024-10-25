@@ -1,0 +1,20 @@
+{
+  "name": "cx",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Cd to any path.",
+  "license": "MIT",
+  "scripts": {
+    "tidy": "go mod tidy",
+    "start": "go run main.go",
+    "build": "go build -o dist/cx main.go",
+    "build:min": "go build -ldflags '-s -w' -o dist/cx main.go",
+    "bin:link": "ln -s $(pwd)/dist/cx /usr/local/bin/cx",
+    "bin:unlink": "rm /usr/local/bin/cx",
+    "prepare": "husky"
+  },
+  "dependencies": {
+    "husky": "^9.1.6"
+  }
+}
