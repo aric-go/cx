@@ -84,12 +84,11 @@ func BuildCommandList(dirs []Dir) {
 		}
 	}
 
-	fmt.Println(selectedPath)
 	command := fmt.Sprintf("cd %s", selectedPath)
 	if err := clipboard.Init(); err != nil {
 		fmt.Println("failed to initialize clipboard:", err)
 		return
 	}
 	clipboard.Write(clipboard.FmtText, []byte(command))
-	fmt.Println("Copied to clipboard")
+	fmt.Println("✅Copied to clipboard")
 }
