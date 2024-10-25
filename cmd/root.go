@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"cx/utils"
 	"fmt"
 	"os"
 
@@ -12,6 +13,9 @@ var rootCmd = &cobra.Command{
 	Use:   "cx",
 	Short: "Cd to any path.",
 	Run: func(cmd *cobra.Command, args []string) {
+		config := utils.ReadConfig()
+		dirs := config.Dirs
+		utils.BuildCommandList(dirs)
 		fmt.Print("🌈 Welcome to cx!\n\n")
 		_ = cmd.Help()
 	},
