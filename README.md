@@ -1,6 +1,8 @@
 # cx
 > Cd to any path.
 
+![Alt text](./__uml__/uml-export.png)
+
 ## usage
 ```shell
 # config
