@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"cx/utils"
-	"fmt"
 	"os"
 
 	"github.com/spf13/cobra"
@@ -16,8 +15,6 @@ var rootCmd = &cobra.Command{
 		config := utils.ReadConfig()
 		dirs := config.Dirs
 		utils.BuildCommandList(dirs)
-		fmt.Print("🌈 Welcome to cx!\n\n")
-		_ = cmd.Help()
 	},
 }
 
