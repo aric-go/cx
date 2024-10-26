@@ -5,19 +5,9 @@ import (
 	"github.com/AlecAivazis/survey/v2"
 	"golang.design/x/clipboard"
 	"gopkg.in/yaml.v3"
-	"io/ioutil"
 	"os"
 	"path"
 )
-
-// ~/.config/cx/config.yml
-
-//name: cx
-//dirs:
-//  - name: dot
-//    path: ~/.dotfiles/
-//  - name: down
-//    path: ~/Downloads/
 
 type Dir struct {
 	Name string `yaml:"name"`
@@ -32,7 +22,7 @@ type Config struct {
 func ReadConfig() *Config {
 	homedir := os.Getenv("HOME")
 	filename := path.Join(homedir, ".config/cx/config.yml")
-	file, err := ioutil.ReadFile(filename)
+	file, err := os.ReadFile(filename)
 	if err != nil {
 		return nil
 	}
