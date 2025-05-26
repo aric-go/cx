@@ -8,10 +8,10 @@
   "scripts": {
     "tidy": "go mod tidy",
     "start": "go run main.go",
-    "build": "go build -o dist/cx main.go",
-    "build:min": "go build -ldflags '-s -w' -o dist/cx main.go",
-    "bin:link": "ln -s $(pwd)/dist/cx /usr/local/bin/cx",
-    "bin:unlink": "rm /usr/local/bin/cx",
+    "build": "go build -o dist/cxc main.go",
+    "build:min": "go build -ldflags '-s -w' -o dist/cxc main.go",
+    "bin:link": "ln -s $(pwd)/dist/cxc /usr/local/bin/cxc",
+    "bin:unlink": "rm /usr/local/bin/cxc",
     "prepare": "husky"
   },
   "dependencies": {

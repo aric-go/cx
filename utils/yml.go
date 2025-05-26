@@ -3,7 +3,6 @@ package utils
 import (
 	"fmt"
 	"github.com/AlecAivazis/survey/v2"
-	"golang.design/x/clipboard"
 	"gopkg.in/yaml.v3"
 	"os"
 	"path"
@@ -80,10 +79,10 @@ func BuildCommandList(dirs []Dir) {
 	}
 
 	command := fmt.Sprintf("cd %s", selectedPath)
-	if err := clipboard.Init(); err != nil {
-		fmt.Println("failed to initialize clipboard:", err)
+	err = os.WriteFile(BootFile, []byte(command), 0644)
+	if err != nil {
+		fmt.Println("❌ Failed to write command to boot file")
 		return
 	}
-	clipboard.Write(clipboard.FmtText, []byte(command))
-	fmt.Println("✅ Copied to clipboard")
+	fmt.Printf("✨ 已选择目录: %s\n", selectedPath)
 }
