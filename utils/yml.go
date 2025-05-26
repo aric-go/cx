@@ -79,6 +79,17 @@ func BuildCommandList(dirs []Dir) {
 	}
 
 	command := fmt.Sprintf("cd %s", selectedPath)
+	// 确保目录存在
+	bootDir := path.Dir(BootFile)
+	if _, err := os.Stat(bootDir); os.IsNotExist(err) {
+		err = os.MkdirAll(bootDir, 0755)
+		if err != nil {
+			fmt.Println("❌ Failed to create boot directory")
+			return
+		}
+	}
+
+	// 写入命令到文件
 	err = os.WriteFile(BootFile, []byte(command), 0644)
 	if err != nil {
 		fmt.Println("❌ Failed to write command to boot file")
