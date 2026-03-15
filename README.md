@@ -8,6 +8,8 @@
 # config
 vim ~/.config/cx/config.toml
 
+# ushell-modules-alo7/modules/0xx-cx.sh
+
 $ cx -h
 Cd to any path.
 
