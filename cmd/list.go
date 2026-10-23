@@ -9,7 +9,7 @@ import (
 
 var listCmd = &cobra.Command{
 	Use:   "list",
-	Short: "List all directory aliases sorted by alias",
+	Short: "List all directory aliases sorted by name",
 	Args:  cobra.NoArgs,
 	RunE:  runList,
 }
@@ -19,22 +19,27 @@ func init() {
 }
 
 func runList(cmd *cobra.Command, _ []string) error {
-	paths, err := LoadPaths()
+	dirs, err := LoadDirs()
 	if err != nil {
 		return err
 	}
 
 	out := cmd.OutOrStdout()
-	if len(paths) == 0 {
+	if len(dirs) == 0 {
 		configPath, _ := ConfigPath()
-		fmt.Fprintf(cmd.ErrOrStderr(), "no aliases configured in %s, run \"cx init\" first\n", configPath)
+		fmt.Fprintf(cmd.ErrOrStderr(), "no directories configured in %s, run \"cx init\" first\n", configPath)
 		return nil
 	}
 
 	w := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(w, "ALIAS\tDIRECTORY")
-	for _, key := range sortedAliases(paths) {
-		fmt.Fprintf(w, "%s\t%s\n", key, paths[key])
+	fmt.Fprintln(w, "NAME\tDIRECTORY")
+	for _, dir := range sortedDirs(dirs) {
+		// Show the path as it will be used: $VAR and ~ already expanded.
+		display := dir.Path
+		if resolved, err := normalizeDir(dir.Path); err == nil {
+			display = resolved
+		}
+		fmt.Fprintf(w, "%s\t%s\n", dir.Name, display)
 	}
 	return w.Flush()
 }

@@ -12,103 +12,109 @@ import (
 	"github.com/spf13/viper"
 )
 
-// pathsKey is the top-level yaml key holding the alias -> directory mapping.
-const pathsKey = "paths"
+// dirsKey is the top-level yaml key holding the directory entries.
+const dirsKey = "dirs"
 
-// ConfigPath returns the fixed per-user config location: $HOME/gopath.yaml.
-// This is deliberately separate from internal/assets/strings.yml (app strings).
+// DirEntry is one name -> directory mapping in the config file.
+type DirEntry struct {
+	Name string `mapstructure:"name" yaml:"name"`
+	Path string `mapstructure:"path" yaml:"path"`
+}
+
+// ConfigPath returns the per-user config location,
+// $HOME/.config/cx/config.yml, resolved from the current user's home.
 func ConfigPath() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", fmt.Errorf("resolve home directory: %w", err)
 	}
-	return filepath.Join(home, "gopath.yaml"), nil
+	return filepath.Join(home, ".config", "cx", "config.yml"), nil
 }
 
-// LoadPaths reads alias -> directory mappings from $HOME/gopath.yaml.
-// A missing config file is not an error and yields an empty map.
-func LoadPaths() (map[string]string, error) {
+// LoadDirs reads the directory entries from $HOME/.config/cx/config.yml.
+// A missing config file is not an error and yields no entries.
+func LoadDirs() ([]DirEntry, error) {
 	path, err := ConfigPath()
 	if err != nil {
 		return nil, err
 	}
-	return loadPathsFrom(path)
+	return loadDirsFrom(path)
 }
 
-func loadPathsFrom(path string) (map[string]string, error) {
+func loadDirsFrom(path string) ([]DirEntry, error) {
 	v := viper.New()
 	v.SetConfigFile(path)
 	v.SetConfigType("yaml")
 	if err := v.ReadInConfig(); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return map[string]string{}, nil
+			return nil, nil
 		}
 		return nil, fmt.Errorf("read %s: %w", path, err)
 	}
 
-	paths := v.GetStringMapString(pathsKey)
-	if paths == nil {
-		paths = map[string]string{}
+	var dirs []DirEntry
+	if err := v.UnmarshalKey(dirsKey, &dirs); err != nil {
+		return nil, fmt.Errorf("parse %s: %w", path, err)
 	}
-	return paths, nil
+	return dirs, nil
 }
 
-// SavePaths writes alias -> directory mappings to $HOME/gopath.yaml.
-// viper lowercases nested map keys, so aliases are normalized to lowercase
-// by normalizeAlias before they ever reach this function.
-func SavePaths(paths map[string]string) error {
+// SaveDirs writes the directory entries to $HOME/.config/cx/config.yml.
+// The file is rewritten with only the dirs list; other top-level keys are
+// not carried over.
+func SaveDirs(dirs []DirEntry) error {
 	path, err := ConfigPath()
 	if err != nil {
 		return err
 	}
-	return savePathsTo(path, paths)
+	return saveDirsTo(path, dirs)
 }
 
-func savePathsTo(path string, paths map[string]string) error {
-	// viper lowercases nested keys when reading, so normalize before writing
-	// to guarantee an exact round trip.
-	normalized := make(map[string]string, len(paths))
-	for alias, dir := range paths {
-		normalized[normalizeAlias(alias)] = dir
+func saveDirsTo(path string, dirs []DirEntry) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return fmt.Errorf("create config directory: %w", err)
 	}
 
 	v := viper.New()
 	v.SetConfigType("yaml")
-	v.Set(pathsKey, normalized)
-	// WriteConfigAs truncates/replaces the target file.
+	v.Set(dirsKey, dirs)
 	if err := v.WriteConfigAs(path); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil
 }
 
-// normalizeAlias trims space and lowercases an alias. viper treats keys
-// case-insensitively, so normalizing up front keeps lookup and storage aligned.
-func normalizeAlias(alias string) string {
-	return strings.ToLower(strings.TrimSpace(alias))
+// findDir returns the stored path for name using exact name matching.
+func findDir(dirs []DirEntry, name string) (string, bool) {
+	for _, dir := range dirs {
+		if dir.Name == name {
+			return dir.Path, true
+		}
+	}
+	return "", false
 }
 
-// validAlias rejects aliases that cannot round-trip through viper or cobra:
-// empty aliases, "." (viper's key delimiter, which would create nested keys),
-// whitespace, and a leading "-" (cobra would parse it as a flag).
-func validAlias(alias string) bool {
-	if alias == "" || strings.HasPrefix(alias, "-") {
-		return false
-	}
-	if strings.Contains(alias, ".") || strings.ContainsAny(alias, " \t\r\n") {
-		return false
-	}
-	return true
+// sortedDirs returns a copy of dirs sorted by name.
+func sortedDirs(dirs []DirEntry) []DirEntry {
+	out := make([]DirEntry, len(dirs))
+	copy(out, dirs)
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
 }
 
-// normalizeDir expands a leading "~" and returns a cleaned absolute path.
-// init resolves relative input against the current directory, because the
-// eventual "cd" runs in the shell at a later point in time.
+// normalizeDir expands environment variables and a leading "~", then returns
+// a cleaned absolute path.
+//
+// Expansion happens at read/use time, not when saving: the config file keeps
+// literal values such as "$HOME/github". Tilde expansion is required because
+// `cd "~/x"` does not expand the tilde in a quoted string, and environment
+// expansion is required for the same reason.
 func normalizeDir(dir string) (string, error) {
 	dir = strings.TrimSpace(dir)
 	if dir == "" {
 		return "", errors.New("empty directory")
 	}
+	dir = os.ExpandEnv(dir)
 	if dir == "~" || strings.HasPrefix(dir, "~/") {
 		home, err := os.UserHomeDir()
 		if err != nil {
@@ -123,12 +129,27 @@ func normalizeDir(dir string) (string, error) {
 	return filepath.Clean(abs), nil
 }
 
-// sortedAliases returns the keys of paths in ascending order.
-func sortedAliases(paths map[string]string) []string {
-	keys := make([]string, 0, len(paths))
-	for k := range paths {
-		keys = append(keys, k)
+// defaultConfigEntry is written by `cx init` as an example. It is stored
+// literally; the environment variable is expanded when the entry is used.
+const defaultConfigEntry = "$HOME/github"
+
+// InitConfigFile creates $HOME/.config/cx/config.yml with one example entry
+// when it does not exist yet, and reports whether it created the file.
+// An existing config is never modified.
+func InitConfigFile() (created bool, path string, err error) {
+	path, err = ConfigPath()
+	if err != nil {
+		return false, "", err
 	}
-	sort.Strings(keys)
-	return keys
+	if _, err := os.Stat(path); err == nil {
+		return false, path, nil
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return false, path, fmt.Errorf("stat %s: %w", path, err)
+	}
+
+	example := DirEntry{Name: "github", Path: defaultConfigEntry}
+	if err := saveDirsTo(path, []DirEntry{example}); err != nil {
+		return false, path, err
+	}
+	return true, path, nil
 }

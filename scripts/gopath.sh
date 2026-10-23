@@ -1,29 +1,19 @@
-#!/usr/bin/env bash
-# cx shell wrapper for bash / zsh.
+# cx shell function for bash / zsh.
 #
-# Source this file from ~/.bashrc or ~/.zshrc:
+# cx init no longer prints this snippet, so add it manually: edit gopath_bin
+# below to the absolute path of your cx binary (on macOS/Linux `which cx`),
+# then add
 #
 #   source /path/to/cx/scripts/gopath.sh
 #
-# Why a wrapper is needed: a child process cannot change its parent shell's
-# working directory, so `cx goto` prints `cd "path"` lines and this function
-# evals them. "$@" forwards every positional argument and flag unchanged, so
-# `cx goto -e work blog` behaves exactly like the binary would.
+# to ~/.bashrc or ~/.zshrc and open a new shell.
 #
-# Only lines beginning with `cd "` are executed; everything else (the `list`
-# table, `init` prompts, `--dry-run` paths) is passed through to the terminal.
-cx() {
-  local output line
-  output=$(command cx "$@") || return $?
+# The function is named `:cx` so the binary stays reachable as `cx`. It evals
+# the output of the bare interactive command, which contains only a `cd "..."`
+# line; "$@" is forwarded so no arguments or flags are lost.
 
-  if [ -z "$output" ]; then
-    return 0
-  fi
-
-  while IFS= read -r line; do
-    case "$line" in
-      cd\ \"*) eval "$line" ;;
-      *) printf '%s\n' "$line" ;;
-    esac
-  done <<< "$output"
+# cx directory-alias jump
+gopath_bin="/usr/local/bin/cx"
+function :cx() {
+    eval $( "$gopath_bin" "$@" )
 }

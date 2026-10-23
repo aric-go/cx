@@ -1,10 +1,11 @@
 # cx
 > Cd to any path.
 
-A directory-alias jump tool built with Go + Cobra + Viper. Aliases are stored
-in a YAML file at `$HOME/gopath.yaml`; `cx goto` prints `cd "path"` commands
-that a small shell function evaluates, because a child process cannot change
-its parent shell's directory.
+A directory-alias jump tool built with Go + Cobra + Viper + survey. Aliases
+live in `$HOME/.config/cx/config.yml`. Bare `cx` opens a fuzzy-filterable
+picker (survey.Select, vim keys), and the `:cx` shell function evals the
+`cd "path"` line it prints — a child process cannot change its parent shell's
+directory, so the shell function does the actual `cd`.
 
 ## Build & install
 
@@ -14,105 +15,97 @@ pnpm build            # or: npm run build
 
 # put the binary on PATH
 npm run bin:link      # symlink dist/cx -> /usr/local/bin/cx
-
-# one-time shell setup: append the wrapper to your rc file
-echo 'source /absolute/path/to/cx/scripts/gopath.sh' >> ~/.zshrc   # or ~/.bashrc
-exec $SHELL
 ```
 
-The wrapper is required for `goto` to actually change directory. Run
-`command cx ...` whenever you deliberately want to bypass it.
-
-## Usage
-
-### Add aliases
+Create the config file with one example entry:
 
 ```shell
 cx init
-# Alias: work
-# Directory: ~/code/work
-# Alias: blog
-# Directory: /Users/me/sites/my blog
-# Alias:            <- empty input ends the loop
-# saved 2 alias(es) to /Users/me/gopath.yaml
+# created /Users/me/.config/cx/config.yml with an example entry:
+#   github -> $HOME/github
+# edit the file by hand to add or change entries
 ```
 
-Existing aliases are kept; add `--overwrite` to replace the directory of a
-key that already exists:
+`cx init` is non-destructive: if the config already exists it reports that and
+changes nothing. It does not touch your shell rc files.
+
+Add the jump function to `~/.bashrc` or `~/.zshrc` manually:
 
 ```shell
-cx init --overwrite
-```
-
-Relative directory input is resolved against the current directory, and `~`
-is expanded at `init` time.
-
-Config file format (`$HOME/gopath.yaml`):
-
-```yaml
-paths:
-  work: /Users/me/code/work
-  blog: /Users/me/sites/my blog
-```
-
-### List aliases
-
-```shell
-cx list
-# ALIAS  DIRECTORY
-# blog   /Users/me/sites/my blog
-# work   /Users/me/code/work
-```
-
-### Jump
-
-```shell
-cx goto work                 # cd "/Users/me/code/work"
-cx goto work blog            # two cd lines; the shell ends up in blog
-cx goto -e work              # verify the directory exists, then cd
-cx goto -d work              # dry run: print the bare path, no cd
-cx goto -d -e work blog      # flags combine; prints both paths
-cx goto                      # interactive numbered selection
-cx goto -e nope              # error: unknown alias(es): nope
-```
-
-Flag reference:
-
-| Flag | Short | Meaning |
-| --- | --- | --- |
-| `--dry-run` | `-d` | Print only the target path(s); no `cd` line |
-| `--exists` | `-e` | Fail unless every target directory exists and is a directory |
-
-## Argument and flag passthrough
-
-`gopath.sh` defines a `cx` function that calls `command cx "$@"` and evals
-only lines that start with `cd "`. `"$@"` forwards every positional argument
-and flag verbatim, in order, so multiple positional args and multiple flags
-survive:
-
-```shell
-cx() {
-  ...
-  output=$(command cx "$@") || return $?
-  ...
-  cd\ \"*) eval "$line" ;;
+# cx directory-alias jump
+gopath_bin="/usr/local/bin/cx"
+function :cx() {
+    eval $( "$gopath_bin" "$@" )
 }
 ```
 
-Because the program prints one `cd` per alias, passing several aliases emits
-several `cd` lines in order; the shell simply ends in the last directory. This
-is intentional and not blocked: `cx goto work blog` = `cd work && cd blog`.
+Use the absolute path of your binary as `gopath_bin` (on macOS/Linux
+`which cx` prints it). Then `source ~/.zshrc` or open a new shell. The same
+snippet is in `scripts/gopath.sh` if you prefer to source a file.
 
-Paths are printed double-quoted, with `\`, `"`, `$` and backticks escaped, so
-directories containing spaces or shell metacharacters work.
+The function is named `:cx`, so the binary itself is never shadowed: `cx`,
+`cx init` and `cx list` keep working normally.
 
-## Commands
+## Usage
+
+```shell
+cx                    # interactive picker; prints cd "path" on stdout
+:cx                   # same picker, and actually changes directory
+:cx -d                # dry run: chosen path goes to stderr, nothing to eval
+:cx -e                # fail if the chosen directory no longer exists
+cx list               # sorted NAME -> DIRECTORY table (paths expanded)
+cx init               # create the config with an example entry
+cx --version          # print the version
+```
 
 | Command | Arguments | Description |
 | --- | --- | --- |
-| `cx init` | `[--overwrite]` | Interactively add aliases; empty alias ends input |
-| `cx list` | none | Print aliases sorted by name |
-| `cx goto` | `[alias...] [--dry-run] [--exists]` | Print `cd` command(s); zero aliases starts interactive selection |
+| `cx` | `[-d] [-e]` | Interactive picker; prints the `cd` line for the selection |
+| `cx list` | none | Print entries sorted by name, with paths expanded |
+| `cx init` | none | Create the config file with one example entry if absent |
+
+Flags (root command only):
+
+| Flag | Short | Meaning |
+| --- | --- | --- |
+| `--dry-run` | `-d` | Print only the chosen path **to stderr**; no `cd` line |
+| `--exists` | `-e` | Fail unless the chosen directory exists and is a directory |
+
+`--dry-run` writes to stderr on purpose: the wrapper evals stdout, so a bare
+path on stdout would be executed as a command. Prompts, errors and `--dry-run`
+output go to stderr; stdout only ever contains a `cd "..."` line.
+
+## Config
+
+`$HOME/.config/cx/config.yml`:
+
+```yaml
+dirs:
+  - name: backup
+    path: ~/github/macos-backup
+  - name: katana-web
+    path: ~/work-pearus/katana-web
+  - name: katana-server
+    path: $HOME/work-pearus/katana-server
+```
+
+Paths are stored literally and expanded when used (by `cx` and `cx list`):
+
+- `$VAR` and `${VAR}` expand from the environment (`$HOME/github`,
+  `${HOME}/github`).
+- A leading `~` expands to your home directory.
+
+Expansion happens at use time because the `cd` command is double-quoted, which
+prevents the shell from expanding anything. Relative paths are not resolved.
+
+The file is managed by hand after `cx init`; saving never happens implicitly.
+
+## Argument passthrough
+
+The snippet forwards `"$@"` verbatim to the binary, so every argument and flag
+reaches the program unchanged (`:cx -d -e` behaves like `cx -d -e`). Paths are
+printed double-quoted with `\`, `"`, `$` and backticks escaped, so directories
+containing spaces or shell metacharacters work.
 
 ## Development
 
@@ -124,10 +117,9 @@ go build ./...
 
 Layout:
 
-- `main.go` — entry point
-- `cmd/root.go` — root `cx` command
-- `cmd/init.go` — interactive alias entry
-- `cmd/list.go` — sorted alias listing
-- `cmd/goto.go` — cd-line output, flags, interactive selection
-- `cmd/paths.go` — shared config load/save for `$HOME/gopath.yaml`
-- `scripts/gopath.sh` — bash/zsh wrapper
+- `main.go` / `cmd/root.go` — entry point and the interactive jump flow
+- `cmd/init.go` — creates the config file with an example entry
+- `cmd/list.go` — sorted listing
+- `cmd/paths.go` — config load/save and path expansion
+- `internal/picker/picker.go` — survey.Select prompt
+- `scripts/gopath.sh` — optional shell snippet
