@@ -1,18 +1,20 @@
 {
-  "name": "cx",
+  "name": "@jswork/cx",
   "version": "1.0.0",
   "private": true,
-  "type": "module",
   "description": "Cd to any path.",
   "license": "MIT",
   "scripts": {
     "tidy": "go mod tidy",
     "start": "go run main.go",
-    "build": "go build -o dist/cxc main.go",
-    "build:min": "go build -ldflags '-s -w' -o dist/cxc main.go",
-    "bin:link": "ln -s $(pwd)/dist/cxc /usr/local/bin/cxc",
-    "bin:unlink": "rm /usr/local/bin/cxc",
-    "prepare": "husky"
+    "build": "go build -ldflags '-s -w' -o dist/cx main.go",
+    "build:macos": "go build -ldflags '-s -w' -o dist/cx main.go",
+    "build:linux": "GOOS=linux GOARCH=amd64 go build -ldflags '-s -w' -o dist/cx-linux-amd64 main.go",
+    "build:windows": "GOOS=windows GOARCH=amd64 go build -ldflags '-s -w' -o dist/cx-windows-amd64.exe main.go",
+    "bin:link": "ln -sf $(pwd)/dist/cx /usr/local/bin/cx",
+    "bin:unlink": "rm /usr/local/bin/cx",
+    "prepare": "husky",
+    "release": "release-it"
   },
   "dependencies": {
     "husky": "^9.1.6"

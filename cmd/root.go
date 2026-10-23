@@ -1,20 +1,22 @@
 package cmd
 
 import (
-	"cx/utils"
+	"fmt"
+	"cx/internal/config"
 	"os"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
 )
 
 // rootCmd represents the base command when called without any subcommands
 var rootCmd = &cobra.Command{
-	Use:   "cx",
-	Short: "Cd to any path.",
+	Use:     "cx",
+	Short:   "Cd to any path.",
+	Version: "1.0.0",
 	Run: func(cmd *cobra.Command, args []string) {
-		config := utils.ReadConfig()
-		dirs := config.Dirs
-		utils.BuildCommandList(dirs)
+		fmt.Printf("🌈 %s!\n\n", viper.GetString("app.welcome"))
+		_ = cmd.Help()
 	},
 }
 
@@ -25,4 +27,9 @@ func Execute() {
 	if err != nil {
 		os.Exit(1)
 	}
+}
+
+func init() {
+	config.InitConfig()
+	rootCmd.Flags().BoolP("version", "v", false, "show version")
 }
