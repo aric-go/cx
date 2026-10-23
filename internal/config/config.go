@@ -1,17 +1,21 @@
 package config
 
 import (
+	"bytes"
 	"fmt"
-	"github.com/spf13/viper"
 	"os"
+
+	"cx/internal/assets"
+
+	"github.com/spf13/viper"
 )
 
+// InitConfig loads the bundled application strings. The YAML is embedded in
+// the binary so commands work from any working directory (the CLI is called
+// through a shell function from arbitrary paths).
 func InitConfig() {
-	viper.SetConfigName("strings")      // name of config file (without extension)
-	viper.AddConfigPath("internal/assets")      // look for config in the internal/assets directory
 	viper.SetConfigType("yaml")
-	err := viper.ReadInConfig()
-	if err != nil {
+	if err := viper.ReadConfig(bytes.NewReader(assets.StringsYAML)); err != nil {
 		fmt.Println("Error reading config file:", err)
 		os.Exit(1)
 	}

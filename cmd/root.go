@@ -1,8 +1,8 @@
 package cmd
 
 import (
-	"fmt"
 	"cx/internal/config"
+	"fmt"
 	"os"
 
 	"github.com/spf13/cobra"
