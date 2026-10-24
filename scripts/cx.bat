@@ -1,7 +1,18 @@
 @echo off
 setlocal enabledelayedexpansion
 
-:: 捕获 cx.exe 的输出，把输出的 cd 命令拿出来执行
+:: cx.bat - cmd.exe wrapper for the cx directory jumper.
+::
+:: Run cx.exe and execute each "cd ..." line it prints. The alias is passed
+:: through as %1, so the picker (which needs a real console on stdin) never
+:: runs inside the for /f pipe:
+::
+::   cx.bat work
+::
+:: Bare "cx.bat" fails with a hint instead of hanging: cx.exe detects the
+:: non-terminal stdin and errors out. Use the PowerShell function for the
+:: interactive picker.
+
 for /f "delims=" %%a in ('cx.exe %*') do (
     %%a
 )

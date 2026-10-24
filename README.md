@@ -11,6 +11,9 @@ directory, so the shell function does the actual `cd`.
 `cx list`, `--dry-run` output and errors all go to stderr, so the wrapper can
 eval stdout unconditionally.
 
+Per-platform setup (macOS/Linux, Windows PowerShell, Windows cmd.exe) lives in
+[docs/config-guide.md](docs/config-guide.md).
+
 ## Build & install
 
 ```shell
