@@ -236,14 +236,24 @@ func pickIndex(t *testing.T, want string) func([]string) (int, error) {
 
 // runRootForTest runs the root command's jump flow with captured output.
 // cd lines land in cdOut; help/errors/prompts use the command's writers.
+// stdinIsTTY is stubbed true so the interactive path is exercised.
 func runRootForTest(t *testing.T, dryRun, exists bool) (stdout, stderr string, err error) {
+	t.Helper()
+	return runRootArgsForTest(t, dryRun, exists, true, nil)
+}
+
+// runRootArgsForTest is runRootForTest with explicit alias args and TTY state.
+func runRootArgsForTest(t *testing.T, dryRun, exists, tty bool, args []string) (stdout, stderr string, err error) {
 	t.Helper()
 	var cdBuf, errBuf bytes.Buffer
 	origOut := cdOut
+	origTTY := stdinIsTTY
 	cdOut = &cdBuf
+	stdinIsTTY = func() bool { return tty }
 	rootCmd.SetErr(&errBuf)
 	t.Cleanup(func() {
 		cdOut = origOut
+		stdinIsTTY = origTTY
 		rootCmd.SetErr(nil)
 		_ = rootCmd.Flags().Set("dry-run", "false")
 		_ = rootCmd.Flags().Set("exists", "false")
@@ -254,7 +264,7 @@ func runRootForTest(t *testing.T, dryRun, exists bool) (stdout, stderr string, e
 	if err := rootCmd.Flags().Set("exists", boolString(exists)); err != nil {
 		t.Fatal(err)
 	}
-	err = runJump(rootCmd)
+	err = runJump(rootCmd, args)
 	return cdBuf.String(), errBuf.String(), err
 }
 
@@ -326,6 +336,104 @@ func TestRunJumpAbortedIsSilentSuccess(t *testing.T) {
 	}
 	if stdout != "" || stderr != "" {
 		t.Fatalf("aborted selection must print nothing, got stdout=%q stderr=%q", stdout, stderr)
+	}
+}
+
+// TestRunJumpExplicitAliasSkipsPicker covers the non-interactive path used by
+// the cmd.exe wrapper, where stdin is a pipe and the picker cannot run.
+func TestRunJumpExplicitAliasSkipsPicker(t *testing.T) {
+	home := useTempHome(t)
+	dir := filepath.Join(home, "work dir")
+	writeDirs(t, []DirEntry{{Name: "work", Path: dir}, {Name: "blog", Path: "/tmp/blog"}})
+
+	called := false
+	withStubPicker(t, func([]string) (int, error) {
+		called = true
+		return 0, nil
+	})
+
+	// tty=false plus an alias arg: the picker must not be consulted.
+	stdout, stderr, err := runRootArgsForTest(t, false, false, false, []string{"work"})
+	if err != nil {
+		t.Fatalf("runJump: %v", err)
+	}
+	if called {
+		t.Fatal("picker must not run when an alias is given")
+	}
+	if want := "cd \"" + dir + "\"\n"; stdout != want {
+		t.Fatalf("stdout = %q, want %q", stdout, want)
+	}
+	if stderr != "" {
+		t.Fatalf("unexpected stderr: %q", stderr)
+	}
+}
+
+func TestRunJumpExplicitAliasDryRunAndExists(t *testing.T) {
+	home := useTempHome(t)
+	dir := filepath.Join(home, "work")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	miss := filepath.Join(home, "gone")
+	writeDirs(t, []DirEntry{{Name: "work", Path: dir}, {Name: "gone", Path: miss}})
+
+	stdout, stderr, err := runRootArgsForTest(t, true, true, false, []string{"work"})
+	if err != nil {
+		t.Fatalf("runJump: %v", err)
+	}
+	if stdout != "" || stderr != dir+"\n" {
+		t.Fatalf("dry-run alias jump: stdout=%q stderr=%q", stdout, stderr)
+	}
+
+	if _, _, err := runRootArgsForTest(t, false, true, false, []string{"gone"}); err == nil ||
+		!strings.Contains(err.Error(), "does not exist") {
+		t.Fatalf("expected exists error for alias, got %v", err)
+	}
+}
+
+func TestRunJumpUnknownAliasFails(t *testing.T) {
+	writeDirs(t, []DirEntry{{Name: "work", Path: "/w"}})
+
+	stdout, _, err := runRootArgsForTest(t, false, false, false, []string{"nope"})
+	if err == nil || !strings.Contains(err.Error(), `no directory alias named "nope"`) {
+		t.Fatalf("expected unknown alias error, got %v", err)
+	}
+	if stdout != "" {
+		t.Fatalf("failed lookup must print nothing on stdout, got %q", stdout)
+	}
+}
+
+// TestRunJumpNoAliasNonTTYErrors pins the guard that used to hang under the
+// cmd.exe for /f pipe: without an alias and without a console, fail fast
+// with an actionable message instead of starting the picker.
+func TestRunJumpNoAliasNonTTYErrors(t *testing.T) {
+	writeDirs(t, []DirEntry{{Name: "work", Path: "/w"}})
+	withStubPicker(t, func([]string) (int, error) {
+		t.Fatal("picker must not run without a terminal")
+		return 0, nil
+	})
+
+	stdout, _, err := runRootArgsForTest(t, false, false, false, nil)
+	if err == nil || !strings.Contains(err.Error(), "stdin is not a terminal") {
+		t.Fatalf("expected non-TTY error, got %v", err)
+	}
+	if stdout != "" {
+		t.Fatalf("stdout must stay empty, got %q", stdout)
+	}
+}
+
+func TestLookupEntryDuplicateNamesFirstSorted(t *testing.T) {
+	dirs := []DirEntry{
+		{Name: "dup", Path: "/second"},
+		{Name: "dup", Path: "/first"},
+	}
+	// Sorted order is stable, so the first duplicate in config order wins.
+	entry, err := lookupEntry(dirs, "dup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entry.Path != "/second" {
+		t.Fatalf("got %#v, want the first config-order duplicate", entry)
 	}
 }
 

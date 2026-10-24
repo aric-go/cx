@@ -21,23 +21,29 @@ var cdOut io.Writer = os.Stdout
 // Running bare `cx` opens the interactive directory picker and prints the
 // cd line for the selection.
 var rootCmd = &cobra.Command{
-	Use:     "cx",
+	Use:     "cx [alias]",
 	Short:   "Cd to any path.",
 	Version: "1.0.0",
 	Long: `Pick a directory alias interactively and print its cd command.
 
 Run bare "cx" (usually as the "cx" shell function documented in the README)
-to filter the configured directories and jump to one.`,
+to filter the configured directories and jump to one. Pass an alias name to
+skip the picker: "cx github" prints the cd line for that entry. The alias
+form is required where stdin is not a terminal (e.g. the cmd.exe wrapper,
+which cannot give the picker a console).`,
 	Example: `  cx            # pick a directory, print cd "path"
+  cx github     # jump straight to the "github" alias, no picker
   cx -d         # print the chosen path to stderr only
   cx list       # show all entries
   cx init       # create the config file with an example entry`,
-	Args: cobra.NoArgs,
+	// One optional alias: with no argument the interactive picker runs, with
+	// one the alias is resolved directly. More than one is a usage error.
+	Args: cobra.MaximumNArgs(1),
 	// A bad invocation is a usage error; the wrapper evals stdout, so cobra's
 	// usage dump must not land there.
 	SilenceUsage: true,
-	RunE: func(cmd *cobra.Command, _ []string) error {
-		return runJump(cmd)
+	RunE: func(cmd *cobra.Command, args []string) error {
+		return runJump(cmd, args)
 	},
 	// The cx wrapper evals stdout, so only cd lines belong there. Disabling
 	// the generated completion command avoids shipping help-style output.
@@ -50,8 +56,9 @@ func init() {
 	rootCmd.Flags().BoolP("exists", "e", false, "verify the chosen directory exists before printing")
 }
 
-// runJump is the interactive entry point: pick an entry, then print its cd line.
-func runJump(cmd *cobra.Command) error {
+// runJump picks an entry (interactively, or by alias when one is given), then
+// prints its cd line.
+func runJump(cmd *cobra.Command, args []string) error {
 	dryRun, err := cmd.Flags().GetBool("dry-run")
 	if err != nil {
 		return err
@@ -66,13 +73,24 @@ func runJump(cmd *cobra.Command) error {
 		return err
 	}
 
-	entry, err := selectEntry(dirs)
-	if err != nil {
-		// Ctrl-C / ESC in the picker: exit quietly with no output.
-		if errors.Is(err, picker.ErrAborted) {
-			return nil
+	var entry DirEntry
+	if len(args) == 1 {
+		entry, err = lookupEntry(dirs, args[0])
+		if err != nil {
+			return err
 		}
-		return err
+	} else {
+		if !stdinIsTTY() {
+			return errors.New(`no alias given and stdin is not a terminal; run "cx <alias>" (see "cx list")`)
+		}
+		entry, err = selectEntry(dirs)
+		if err != nil {
+			// Ctrl-C / ESC in the picker: exit quietly with no output.
+			if errors.Is(err, picker.ErrAborted) {
+				return nil
+			}
+			return err
+		}
 	}
 
 	dir, err := normalizeDir(entry.Path)
@@ -99,6 +117,32 @@ func runJump(cmd *cobra.Command) error {
 
 	fmt.Fprintln(cdOut, formatCdLine(dir))
 	return nil
+}
+
+// stdinIsTerminal reports whether stdin is a console. When it is not (for
+// example under the cmd.exe wrapper's for /f pipe), the survey picker cannot
+// read keypresses, so the alias argument is required instead.
+func stdinIsTerminal() bool {
+	info, err := os.Stdin.Stat()
+	if err != nil {
+		return false
+	}
+	return info.Mode()&os.ModeCharDevice != 0
+}
+
+// stdinIsTTY is a variable so tests can exercise the interactive path without
+// a real terminal.
+var stdinIsTTY = stdinIsTerminal
+
+// lookupEntry resolves an alias name to its entry. Duplicate names resolve to
+// the first match in sorted order so the result is deterministic.
+func lookupEntry(dirs []DirEntry, name string) (DirEntry, error) {
+	for _, entry := range sortedDirs(dirs) {
+		if entry.Name == name {
+			return entry, nil
+		}
+	}
+	return DirEntry{}, fmt.Errorf("no directory alias named %q (see \"cx list\")", name)
 }
 
 // selectDir is a variable so tests can bypass the interactive prompt.
