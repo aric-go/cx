@@ -482,6 +482,8 @@ func TestNormalizeDirHomeFallback(t *testing.T) {
 // untouched.
 func TestExpandHome(t *testing.T) {
 	home := useTempHome(t)
+	t.Setenv("XDG", "/xdg")
+	t.Setenv("HOMEDRIVE", "C:")
 
 	if got := expandHome("$HOME/x"); got != home+"/x" {
 		t.Errorf("HOME set: got %q want %q", got, home+"/x")
@@ -492,6 +494,17 @@ func TestExpandHome(t *testing.T) {
 	if got := expandHome("$HOMEDRIVE"); got != "$HOMEDRIVE" {
 		t.Errorf("$HOMEDRIVE must stay literal, got %q", got)
 	}
+	// Non-HOME variables must pass through verbatim, including brace forms
+	// with a suffix that would otherwise lose its separator.
+	if got := expandHome("${XDG}cache"); got != "${XDG}cache" {
+		t.Errorf("${XDG}cache must stay literal, got %q", got)
+	}
+	if got := expandHome("pre${XDG}post"); got != "pre${XDG}post" {
+		t.Errorf("pre${XDG}post must stay literal, got %q", got)
+	}
+	if got := expandHome("${HOME_X}/y"); got != "${HOME_X}/y" {
+		t.Errorf("${HOME_X} must stay literal, got %q", got)
+	}
 
 	t.Setenv("HOME", "")
 	if runtime.GOOS == "windows" {
@@ -501,9 +514,9 @@ func TestExpandHome(t *testing.T) {
 		}
 	} else {
 		// On unix, UserHomeDir needs $HOME; empty means unresolvable, so
-		// expandHome yields an empty HOME (matching os.ExpandEnv behavior).
-		if got := expandHome("$HOME/x"); got != "/x" {
-			t.Errorf("HOME empty on unix: got %q want %q", got, "/x")
+		// expandHome leaves the literal for os.ExpandEnv to empty out.
+		if got := expandHome("$HOME/x"); got != "$HOME/x" {
+			t.Errorf("HOME empty on unix: got %q want %q", got, "$HOME/x")
 		}
 	}
 }

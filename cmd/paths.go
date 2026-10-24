@@ -123,10 +123,15 @@ func normalizeDir(dir string) (string, error) {
 // $HOME is often unset on Windows, where the home directory lives in
 // USERPROFILE; os.UserHomeDir handles that portably. The replacement happens
 // before os.ExpandEnv: with HOME unset, ExpandEnv would swallow $HOME to an
-// empty string and the fallback could never fire. Matching is boundary-aware
-// ($HOME must be followed by end-of-string, a path separator, or another $)
-// so variables like $HOMEDRIVE are not mangled.
+// empty string and the fallback could never fire. Only $HOME/${HOME} are
+// substituted; every other byte is passed through verbatim, so forms like
+// ${XDG}cache, ${HOMEDRIVE}/x and $HOMEDRIVE reach os.ExpandEnv untouched.
+// The bare $HOME form is replaced only when the next character cannot be
+// part of a variable name (not [A-Za-z0-9_]), so $HOMEDRIVE is left alone.
 func expandHome(dir string) string {
+	if !strings.Contains(dir, "$HOME") && !strings.Contains(dir, "${HOME}") {
+		return dir
+	}
 	home, ok := os.LookupEnv("HOME")
 	if !ok || home == "" {
 		if h, err := os.UserHomeDir(); err == nil {
@@ -134,24 +139,40 @@ func expandHome(dir string) string {
 		}
 	}
 	if home == "" {
-		// Nothing to resolve to (e.g. unix with HOME empty). Returning the
-		// literal keeps "$HOME/x" intact; os.ExpandEnv then expands it to an
-		// empty string, and the caller sees the expanded path, not a leftover
-		// "$HOME". Returning a lone "$" here would be re-expanded by
-		// os.ExpandEnv into nothing anyway, so drop it.
-		return os.Expand(dir, func(key string) string {
-			if key == "HOME" {
-				return ""
-			}
-			return "$" + key
-		})
+		// Nothing to resolve to (e.g. unix with HOME empty): leave $HOME as
+		// the literal so the following os.ExpandEnv expands it to an empty
+		// string, the same as it would without this pre-pass.
+		return dir
 	}
-	return os.Expand(dir, func(key string) string {
-		if key == "HOME" {
-			return home
+	dir = strings.ReplaceAll(dir, "${HOME}", home)
+	if !strings.Contains(dir, "$HOME") {
+		return dir
+	}
+
+	var b strings.Builder
+	b.Grow(len(dir))
+	for i := 0; i < len(dir); {
+		if dir[i] == '$' && strings.HasPrefix(dir[i:], "$HOME") {
+			// Boundary: the char after $HOME must not continue a variable
+			// name. The ${HOME} form is already handled above, so a "{" here
+			// is a different variable like ${HOME_X}.
+			end := i + len("$HOME")
+			if end >= len(dir) || !isNameChar(dir[end]) {
+				b.WriteString(home)
+				i = end
+				continue
+			}
 		}
-		return "$" + key
-	})
+		b.WriteByte(dir[i])
+		i++
+	}
+	return b.String()
+}
+
+// isNameChar reports whether c can appear in a variable name after the first
+// character, matching os.ExpandEnv's identifier rules.
+func isNameChar(c byte) bool {
+	return c == '_' || ('0' <= c && c <= '9') || ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z')
 }
 
 // validateDir rejects paths that cannot be represented on a single line of
