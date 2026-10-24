@@ -3,7 +3,7 @@
 
 A directory-alias jump tool built with Go + Cobra + Viper + survey. Aliases
 live in `$HOME/.config/cx/config.yml`. Bare `cx` opens a fuzzy-filterable
-picker (survey.Select, vim keys), and the `:cx` shell function evals the
+picker (survey.Select, vim keys), and the `cx` shell function evals the
 `cd "path"` line it prints — a child process cannot change its parent shell's
 directory, so the shell function does the actual `cd`.
 
@@ -27,7 +27,7 @@ Create the config file with one example entry:
 cx init
 # created /Users/me/.config/cx/config.yml with an example entry:
 #   github -> $HOME/github
-# it also prints the :cx shell snippet below, ready to paste
+# it also prints the cx shell snippet below, ready to paste
 # edit the file by hand to add or change entries
 # cx init --force overwrites the config with the example entry
 ```
@@ -36,7 +36,7 @@ cx init
 changes nothing. `cx init --force` recreates it with the example entry
 (`github -> $HOME/github`), replacing whatever was there. It does not touch
 your shell rc files. Every `cx init` run (create, exists or `--force`) also
-prints the `:cx` wrapper snippet below to stderr, with `gopath_bin` resolved
+prints the `cx` wrapper snippet below to stderr, with `gopath_bin` resolved
 via `which cx` (falling back to the running executable's path).
 
 Add the jump function to `~/.bashrc` or `~/.zshrc` manually:
@@ -44,7 +44,7 @@ Add the jump function to `~/.bashrc` or `~/.zshrc` manually:
 ```shell
 # cx directory-alias jump
 gopath_bin="/usr/local/bin/cx"
-function :cx() {
+cx() {
     eval "$( "$gopath_bin" "$@" )"
 }
 ```
@@ -53,15 +53,19 @@ Use the absolute path of your binary as `gopath_bin` (on macOS/Linux
 `which cx` prints it). Then `source ~/.zshrc` or open a new shell. The same
 snippet is in `scripts/gopath.sh` if you prefer to source a file.
 
-The function is named `:cx`, so the binary itself is never shadowed: `cx`,
-`cx init` and `cx list` keep working normally.
+The function intentionally shadows the binary, but it never recurses: the
+body invokes `$gopath_bin`, the resolved binary path. `cx init` and
+`cx list` still work through the wrapper because their output goes to stderr
+and eval of empty stdout is a no-op. (The function is named `cx`, not `:cx`,
+because bash 3.2 in POSIX mode rejects `:cx` as a function name.)
 
 The command substitution is quoted (`eval "$( ... )"`) so paths containing
 repeated spaces or tabs survive word splitting.
 
-**Exit status caveat:** `:cx` returns the status of `eval`, not of the binary,
-so a failed jump (for example `:cx -e` on a moved directory) still exits 0 in
-an interactive shell. Run `cx -e` directly when you need the exit code.
+**Exit status caveat:** the wrapper returns the status of `eval`, not of the
+binary, so a failed jump (for example `cx -e` on a moved directory) still
+exits 0 in an interactive shell. Run `"$gopath_bin" -e` directly when you
+need the exit code.
 
 ## Windows
 
@@ -92,15 +96,16 @@ go build -o cx.exe .
 - **cmd.exe**: `cx list`, `cx init` and `cx -d` work, but cmd.exe has no clean
   way to eval the `cd` output, so the jump flow is not supported there. Use
   PowerShell.
-- The `:cx` bash/zsh wrapper and `npm run bin:link` are POSIX-only.
+- The bash/zsh `cx` wrapper and `npm run bin:link` are POSIX-only.
 
 ## Usage
 
 ```shell
 cx                    # interactive picker; prints cd "path" on stdout
-:cx                   # same picker, and actually changes directory
-:cx -d                # dry run: chosen path goes to stderr, nothing to eval
-:cx -e                # fail if the chosen directory no longer exists
+                      # (with the wrapper function defined it also changes
+                      #  the shell's directory)
+cx -d                 # dry run: chosen path goes to stderr, nothing to eval
+cx -e                 # fail if the chosen directory no longer exists
 cx list               # sorted NAME -> DIRECTORY table (paths expanded)
 cx init               # create the config with an example entry
 cx init --force       # overwrite the config with the example entry
@@ -149,8 +154,8 @@ Expansion happens at use time because the `cd` command is double-quoted, which
 prevents the shell from expanding anything.
 
 Relative paths are resolved against the process's current working directory at
-the moment `cx` runs (so `:cx` resolves them relative to the directory you call
-it from, not the config file). `~user` (another user's home) is **not**
+the moment `cx` runs (so the wrapper resolves them relative to the directory
+you call it from, not the config file). `~user` (another user's home) is **not**
 expanded — only a bare leading `~` is. Newlines in a path are rejected because
 they cannot survive a single command line.
 
@@ -162,7 +167,8 @@ The file is managed by hand after `cx init`; saving never happens implicitly.
 ## Argument passthrough
 
 The snippet forwards `"$@"` verbatim to the binary, so every argument and flag
-reaches the program unchanged (`:cx -d -e` behaves like `cx -d -e`). Paths are
+reaches the program unchanged (`cx -d -e` behaves the same through the
+wrapper). Paths are
 printed double-quoted with `\`, `"`, `$` and backticks escaped, so directories
 containing spaces or shell metacharacters work.
 

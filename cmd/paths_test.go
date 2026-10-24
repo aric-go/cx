@@ -663,8 +663,8 @@ func TestRunInitReportsCreatedAndExisting(t *testing.T) {
 	if !strings.Contains(first, "created") || !strings.Contains(first, "$HOME/github") {
 		t.Fatalf("first run should report creation, got %q", first)
 	}
-	if !strings.Contains(first, ":cx") {
-		t.Fatalf("first run should print the :cx snippet, got %q", first)
+	if !strings.Contains(first, "cx() {") {
+		t.Fatalf("first run should print the cx snippet, got %q", first)
 	}
 	if _, err := os.Stat(filepath.Join(home, ".config", "cx", "config.yml")); err != nil {
 		t.Fatalf("config not created: %v", err)
@@ -674,8 +674,8 @@ func TestRunInitReportsCreatedAndExisting(t *testing.T) {
 	if !strings.Contains(second, "already exists") {
 		t.Fatalf("second run should report the existing file, got %q", second)
 	}
-	if !strings.Contains(second, ":cx") {
-		t.Fatalf("second run should also print the :cx snippet, got %q", second)
+	if !strings.Contains(second, "cx() {") {
+		t.Fatalf("second run should also print the cx snippet, got %q", second)
 	}
 }
 
@@ -689,8 +689,9 @@ func restoreSnippetHook() {
 }
 
 // TestInitSnippetPrintedOnStderr asserts the snippet goes to stderr (stdout
-// must stay cd-line-only), contains the :cx function and a resolved
-// gopath_bin path, in create/exists/force runs alike.
+// must stay cd-line-only), contains the cx() function (no `function` keyword,
+// no :cx name) and a resolved gopath_bin path, in create/exists/force runs
+// alike.
 func TestInitSnippetPrintedOnStderr(t *testing.T) {
 	home := useTempHome(t)
 
@@ -721,15 +722,18 @@ func TestInitSnippetPrintedOnStderr(t *testing.T) {
 	if stdout != "" {
 		t.Fatalf("stdout must stay empty, got %q", stdout)
 	}
-	for _, want := range []string{":cx", `gopath_bin="` + fakeBin + `"`, "eval"} {
+	for _, want := range []string{"cx() {", `gopath_bin="` + fakeBin + `"`, "eval"} {
 		if !strings.Contains(stderr, want) {
 			t.Fatalf("stderr missing %q:\n%s", want, stderr)
 		}
 	}
+	if strings.Contains(stderr, "function ") || strings.Contains(stderr, ":cx()") {
+		t.Fatalf("snippet must use the bare cx() form without the function keyword:\n%s", stderr)
+	}
 
 	// Second run (exists) still prints the snippet.
 	_, stderr = runInitCapture()
-	if !strings.Contains(stderr, ":cx") {
+	if !strings.Contains(stderr, "cx() {") {
 		t.Fatalf("exists run must still print the snippet:\n%s", stderr)
 	}
 
@@ -743,7 +747,7 @@ func TestInitSnippetPrintedOnStderr(t *testing.T) {
 		}
 	})
 	_, stderr = runInitCapture()
-	if !strings.Contains(stderr, ":cx") {
+	if !strings.Contains(stderr, "cx() {") {
 		t.Fatalf("force run must still print the snippet:\n%s", stderr)
 	}
 	if _, err := os.Stat(filepath.Join(home, ".config", "cx", "config.yml")); err != nil {

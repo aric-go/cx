@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 This is a Go CLI directory-alias jumper built with Cobra, Viper and survey.
 The project uses Go 1.21.0. Bare `cx` shows an interactive picker and prints a
-`cd "path"` line; a `:cx` shell function evals that output to change directory.
+`cd "path"` line; a `cx` shell function evals that output to change directory.
 
 ## Development Commands
 
@@ -67,7 +67,7 @@ go mod verify
     `{name, path}`, path expansion (`$VAR`, `${VAR}`, leading `~`)
 - `internal/picker/` - survey.Select prompt (vim keys, fuzzy filter) returning
   the selected index
-- `scripts/gopath.sh` - optional `:cx` shell snippet
+- `scripts/gopath.sh` - optional `cx` shell snippet
 - `dist/` - Build output directory for compiled binaries
 - `package.json` - NPM scripts for building, running, and managing the project
 

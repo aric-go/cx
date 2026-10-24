@@ -12,7 +12,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// cdOut receives the cd line produced by a successful jump. The :cx wrapper
+// cdOut receives the cd line produced by a successful jump. The cx wrapper
 // evals stdout, so this is the only thing cx ever writes there: help, version,
 // prompts, --dry-run output and errors all go to stderr (see Execute).
 var cdOut io.Writer = os.Stdout
@@ -26,7 +26,7 @@ var rootCmd = &cobra.Command{
 	Version: "1.0.0",
 	Long: `Pick a directory alias interactively and print its cd command.
 
-Run bare "cx" (usually as the ":cx" shell function documented in the README)
+Run bare "cx" (usually as the "cx" shell function documented in the README)
 to filter the configured directories and jump to one.`,
 	Example: `  cx            # pick a directory, print cd "path"
   cx -d         # print the chosen path to stderr only
@@ -39,7 +39,7 @@ to filter the configured directories and jump to one.`,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		return runJump(cmd)
 	},
-	// The :cx wrapper evals stdout, so only cd lines belong there. Disabling
+	// The cx wrapper evals stdout, so only cd lines belong there. Disabling
 	// the generated completion command avoids shipping help-style output.
 	CompletionOptions: cobra.CompletionOptions{DisableDefaultCmd: true},
 }
@@ -164,7 +164,7 @@ func formatCdLine(dir string) string {
 // This is called by main.main(). It only needs to happen once to the rootCmd.
 func Execute() {
 	// cobra writes help, version and usage to this writer; stderr keeps the
-	// :cx wrapper's eval limited to the cd lines on stdout.
+	// cx wrapper's eval limited to the cd lines on stdout.
 	rootCmd.SetOut(os.Stderr)
 	err := rootCmd.Execute()
 	if err != nil {

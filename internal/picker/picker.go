@@ -21,7 +21,7 @@ var ErrAborted = terminal.InterruptErr
 // survey.Select filters options as the user types and supports vim style
 // arrow-key navigation; ESC or Ctrl-C aborts with ErrAborted.
 //
-// Prompts are written to stderr: the :cx wrapper evals stdout, so stdout must
+// Prompts are written to stderr: the cx wrapper evals stdout, so stdout must
 // stay clean.
 func SelectDir(names []string) (int, error) {
 	if len(names) == 0 {

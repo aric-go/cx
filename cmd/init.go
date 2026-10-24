@@ -60,13 +60,15 @@ func runInit(cmd *cobra.Command, _ []string) error {
 	return nil
 }
 
-// shellSnippet is the :cx wrapper printed by cx init. It evals the cd line
+// shellSnippet is the cx wrapper printed by cx init. It evals the cd line
 // the binary prints on stdout; a child process cannot change the parent
-// shell's directory, so the function does the actual cd.
+// shell's directory, so the function does the actual cd. The function is
+// named cx (not :cx) so bash 3.2 in POSIX mode accepts it; it shadows the
+// binary without recursing because the body invokes $gopath_bin.
 func shellSnippet(bin string) string {
 	return fmt.Sprintf(`# cx directory-alias jump
 gopath_bin=%q
-function :cx() {
+cx() {
     eval "$( "$gopath_bin" "$@" )"
 }
 `, bin)
@@ -95,7 +97,7 @@ var printShellSnippetForTest = func(errOut io.Writer, bin string) {
 	fmt.Fprintf(errOut, "\nthen \"source ~/.zshrc\" or open a new shell.\n")
 }
 
-// printShellSnippet writes the :cx wrapper to errOut (stdout must stay
+// printShellSnippet writes the cx wrapper to errOut (stdout must stay
 // cd-line-only) with a short paste hint. Printed on every init run.
 func printShellSnippet(errOut io.Writer) {
 	printShellSnippetForTest(errOut, binaryPath())
