@@ -61,7 +61,9 @@ cx list
 pnpm build:windows     # 产出 dist/cx-windows-amd64.exe
 ```
 
-把 exe 放到如 `C:\bin\cx.exe`，并将 `C:\bin` 加入 PATH。
+把 exe 放到如 `C:\bin\cx.bin`（**注意是 cx.bin，不是 cx.exe**），并将
+`C:\bin` 加入 PATH。命名很关键：`cx` 会经 PATHEXT 解析到 `cx init` 写出的
+`cx.cmd` 包装，cmd 和 PowerShell 都会包装求值，而不是直接跑 exe。
 
 **2. 配 PowerShell**
 
@@ -71,7 +73,7 @@ pnpm build:windows     # 产出 dist/cx-windows-amd64.exe
 
 ```powershell
 function global:cx {
-    Invoke-Expression "$( & C:\bin\cx.exe @args )"
+    Invoke-Expression "$( & C:\bin\cx.bin @args )"
 }
 ```
 
@@ -88,43 +90,44 @@ function global:cx {
 
 ## Windows — cmd.exe
 
-**1. 构建**：同上，`cx.exe` 已在 PATH。
+**1. 构建**：同上，`cx.bin` 已在 PATH。
 
 **2. 配 cmd**
 
-`cx init` 会**自动创建** `cx.bat` 到 cx.exe 同目录（如 `C:\bin\cx.bat`），
-已存在则不动，`cx init --force` 覆盖。写入的内容与 `scripts/cx.bat` 一致
-（CRLF 行尾）：
+`cx init` 会**自动创建** `cx.cmd` 到 cx.bin 同目录（如 `C:\bin\cx.cmd`），
+已存在则不动，`cx init --force` 覆盖。内容与 `scripts/cx.cmd` 一致
+（CRLF 行尾；`%~dp0` 锁定同目录的 cx.bin）：
 
 ```bat
 @echo off
 
-:: cx.bat - cmd.exe wrapper for the cx directory jumper.
-:: Usage: cx.bat <alias>   (the interactive picker needs a real console
-:: on stdin, so inside this wrapper pass the alias explicitly)
-::
-:: NOTE: no "setlocal" here - under some environments (e.g. SSH sessions on
-:: Windows Server) setlocal makes the for /f body not execute the cd line.
+:: cx.cmd - cmd.exe wrapper for the cx directory jumper.
+:: The real binary is cx.bin next to this file; "cx" resolves here
+:: (PATHEXT) so both "cx" (interactive) and "cx <alias>" go through the
+:: for /f capture which executes the printed cd line.
+:: NOTE: no "setlocal" - verified it breaks for /f cd execution.
 
-for /f "delims=" %%a in ('cx.exe %*') do (
+for /f "delims=" %%a in ('"%~dp0cx.bin" %*') do (
     %%a
 )
 ```
 
 PowerShell 包装仍需手动（贴到 `$PROFILE`）。
 
+> **删除旧的 cx.exe / cx.bat / cx_org.exe**：PATHEXT 顺序是
+> .COM;.EXE;.BAT;.CMD —— 同目录残留 `cx.exe` 会让 `cx` 绕过包装直接跑 exe
+> （打印 cd 行不执行），残留 `cx.bat` 会优先于 `.CMD` 遮蔽新包装。
+> `cx init` 会检测并警告。
+
 **3. 使用**
 
 ```bat
-cx.bat github    :: 显式运行 bat：传别名直接跳转（cmd 下唯一能跳的方式）
-cx github        :: 注意：PATHEXT 解析到 cx.exe（EXE 优先于 BAT），
-                 :: cd 行打印在提示符上但不会执行；cx 会在 stderr 提示
-cx list          :: 列表
-cx -d            :: 干跑
+cx           :: 交互选择跳转（经 cx.cmd 的 for /f 捕获执行）
+cx github    :: 传别名直接跳转
+cx list      :: 列表
+cx -d        :: 干跑
 ```
 
-> **cmd 下必须显式运行 `cx.bat <别名>`**：cmd 的 PATHEXT 让 `cx` 解析到
-> `cx.exe`（EXE 优先于 BAT），无论带不带别名都只是打印 cd 行、不会执行；
-> 此时 stdout 是控制台（没有被包装捕获），cx 会在 stderr 打印提示。
-> 只有显式 `cx.bat <别名>`（for /f 捕获 stdout）才能真正跳转。
-> 想要交互选择请用 PowerShell（`$()` 捕获 stdout 并求值，不受影响）。
+> **裸 `cx` 现在在 cmd 下也能跳**：因为 exe 已改名为 `cx.bin`，`cx` 只会
+> 解析到 cx.cmd 包装。若 stdout 是控制台（没有任何包装捕获，例如直接运行
+> cx.bin），cx 会在 stderr 提示 cd 行未被求值。

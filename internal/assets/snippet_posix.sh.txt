@@ -1,0 +1,5 @@
+# cx directory-alias jump
+gopath_bin={{BIN}}
+cx() {
+    eval "$( "$gopath_bin" "$@" )"
+}

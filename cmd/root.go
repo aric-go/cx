@@ -139,7 +139,7 @@ func warnUnwrappedCd(cmd *cobra.Command) {
 		return
 	}
 	fmt.Fprintln(cmd.ErrOrStderr(),
-		`note: the cd line above was printed but no wrapper is eval-ing it; use the PowerShell cx function, or run "cx.bat <alias>" in cmd`)
+		`note: the cd line above was printed but no wrapper is eval-ing it; use the PowerShell cx function, or run "cx <alias>" in cmd`)
 }
 
 // stdoutIsConsole is a variable so tests can exercise the hint without a

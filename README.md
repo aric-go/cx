@@ -76,8 +76,13 @@ The binary builds for Windows and the core commands work as-is:
 
 ```shell
 pnpm build:windows       # dist/cx-windows-amd64.exe, or:
-go build -o cx.exe .
+go build -o cx.bin .
 ```
+
+Save the built exe as **`cx.bin`** (e.g. `C:\bin\cx.bin`) — not `cx.exe`.
+The name matters: `cx` then resolves via PATHEXT to the `cx.cmd` wrapper that
+`cx init` writes next to the binary, so both cmd.exe and PowerShell wrap the
+output instead of running the exe bare.
 
 - **Config path**: `%USERPROFILE%\.config\cx\config.yml` (the `.config/cx`
   dot-directory is legal on Windows). `$HOME` is often unset on Windows, so a
@@ -87,10 +92,10 @@ go build -o cx.exe .
   cmd.exe-style `%VAR%` is **not** supported.
 - **PowerShell**: add a function to your profile so the printed `cd` line is
   evaluated — `cx init` prints this snippet automatically on Windows (with
-  the resolved binary path), paste it into your `$PROFILE`:
+  the resolved `cx.bin` path), paste it into your `$PROFILE`:
   ```powershell
   function global:cx {
-      Invoke-Expression "$( & cx.exe @args )"
+      Invoke-Expression "$( & C:\bin\cx.bin @args )"
   }
   ```
   The output is a double-quoted `cd "path"` line. The binary escapes `\`,
@@ -99,22 +104,19 @@ go build -o cx.exe .
   evaluate correctly. This has not been verified on a real Windows machine —
   please test your own paths (especially UNC paths like `\\server\share`)
   before relying on it.
-- **cmd.exe**: the only jumping form is **`cx.bat <alias>`** (explicitly
-  running the bat, so cmd's `for /f` captures the cd line and executes it).
-  Plain `cx` / `cx <alias>` resolves via PATHEXT to cx.exe (EXE beats BAT):
-  the picker/alias works and the cd line prints, but nothing evals it — no
-  jump. When stdout is a console (nothing capturing), cx prints a stderr hint
-  saying exactly that. **`cx init` creates `cx.bat` automatically** next to
-  the binary (e.g. `C:\bin\cx.bat`); it leaves an existing file untouched,
-  and `cx init --force` overwrites it. The PowerShell wrapper stays manual.
-  `cx list`, `cx init` and `cx -d` also work directly in cmd.exe. Note: the
-  wrapper must NOT use `setlocal` — with it the for /f body never executes
-  the cd line (verified live over SSH).
+- **cmd.exe**: with the binary saved as `cx.bin`, `cx init` writes a
+  **`cx.cmd`** wrapper next to it (`%~dp0cx.bin` inside, CRLF, no
+  `setlocal` — verified it breaks for /f cd execution). PATHEXT then resolves
+  `cx` to the wrapper, so **both bare `cx` (interactive picker) and
+  `cx <alias>` go through the for /f capture and actually jump**. If an old
+  `cx.bat` or `cx.exe` sits in the same directory, DELETE it: PATHEXT runs
+  `.BAT` before `.CMD`, so it would shadow the wrapper (and the exe would
+  bypass it entirely). `cx init` warns about that; `cx init --force`
+  overwrites the wrapper.
 - **Alias jump (all shells)**: `cx <alias>` skips the picker and prints the
   cd line for that alias directly — useful in scripts and anywhere a wrapper
-  evals stdout (POSIX eval, PowerShell `Invoke-Expression`, `cx.bat`).
-  On cmd.exe use `cx.bat <alias>` instead. Unknown aliases fail with a
-  `cx list` hint.
+  evals stdout (POSIX eval, PowerShell `Invoke-Expression`, the cx.cmd
+  wrapper). Unknown aliases fail with a `cx list` hint.
 - The bash/zsh `cx` wrapper and `npm run bin:link` are POSIX-only.
 
 ## Usage

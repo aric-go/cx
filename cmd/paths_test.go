@@ -412,7 +412,7 @@ func TestWarnUnwrappedCd(t *testing.T) {
 	if !strings.Contains(stdout, `cd "/w"`) {
 		t.Fatalf("cd line missing on stdout: %q", stdout)
 	}
-	if !strings.Contains(stderr, "cx.bat <alias>") {
+	if !strings.Contains(stderr, "cx <alias>") {
 		t.Fatalf("stderr hint missing:\n%s", stderr)
 	}
 
@@ -759,59 +759,59 @@ func TestInitConfigFileIsNonDestructive(t *testing.T) {
 	}
 }
 
-// TestWriteBatFile pins the cx.bat write behavior: CRLF content matching
-// scripts/cx.bat, non-destructive without force, overwritten with force.
-// Platform-independent: it writes to a temp executable location via the
-// injectable hook, so it runs on darwin too.
-func TestWriteBatFile(t *testing.T) {
+// TestWriteCmdWrapper pins the cx.cmd write behavior: CRLF content calling
+// the sibling cx.bin via %~dp0, non-destructive without force,
+// overwritten with force. Platform-independent: it writes to a temp
+// executable location via the injectable hook, so it runs on darwin too.
+func TestWriteCmdWrapper(t *testing.T) {
 	dir := t.TempDir()
-	exe := filepath.Join(dir, "cx.exe")
+	exe := filepath.Join(dir, "cx.bin")
 	if err := os.WriteFile(exe, []byte("stub"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	batPath := filepath.Join(dir, "cx.bat")
+	cmdPath := filepath.Join(dir, "cx.cmd")
 
 	executableForTest = func() (string, error) { return exe, nil }
 	t.Cleanup(func() { executableForTest = os.Executable })
 
 	// First write creates the file with CRLF line endings.
-	wrote, got, err := writeBatFile(false)
-	if err != nil || !wrote || got != batPath {
+	wrote, got, err := writeCmdWrapper(false)
+	if err != nil || !wrote || got != cmdPath {
 		t.Fatalf("first write: wrote=%v path=%q err=%v", wrote, got, err)
 	}
-	raw, err := os.ReadFile(batPath)
+	raw, err := os.ReadFile(cmdPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(raw), "for /f \"delims=\" %%a in ('cx.exe %*')") {
-		t.Fatalf("bat content missing for /f body:\n%s", raw)
+	if !strings.Contains(string(raw), `for /f "delims=" %%a in ('"%~dp0cx.bin" %*')`) {
+		t.Fatalf("cmd wrapper missing the sibling cx.bin for /f body:\n%s", raw)
 	}
 	if !strings.Contains(string(raw), "\r\n") {
-		t.Fatalf("bat file must use CRLF line endings")
+		t.Fatalf("cmd wrapper must use CRLF line endings")
 	}
-	if !strings.Contains(string(raw), `no "setlocal" here`) {
-		t.Fatalf("bat file must document (and use) the no-setlocal rule:\n%s", raw)
+	if !strings.Contains(string(raw), `no "setlocal"`) {
+		t.Fatalf("cmd wrapper must document (and use) the no-setlocal rule:\n%s", raw)
 	}
 	if regexp.MustCompile(`(?m)^setlocal`).Match(raw) {
-		t.Fatalf("bat file must not use setlocal:\n%s", raw)
+		t.Fatalf("cmd wrapper must not use setlocal:\n%s", raw)
 	}
 
 	// Existing file is untouched without force, overwritten with force.
-	if err := os.WriteFile(batPath, []byte("mine"), 0o644); err != nil {
+	if err := os.WriteFile(cmdPath, []byte("mine"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	wrote, _, err = writeBatFile(false)
+	wrote, _, err = writeCmdWrapper(false)
 	if err != nil || wrote {
-		t.Fatalf("existing bat must be left alone: wrote=%v err=%v", wrote, err)
+		t.Fatalf("existing wrapper must be left alone: wrote=%v err=%v", wrote, err)
 	}
-	if raw, _ := os.ReadFile(batPath); string(raw) != "mine" {
-		t.Fatalf("existing bat content changed: %q", raw)
+	if raw, _ := os.ReadFile(cmdPath); string(raw) != "mine" {
+		t.Fatalf("existing wrapper content changed: %q", raw)
 	}
-	wrote, _, err = writeBatFile(true)
+	wrote, _, err = writeCmdWrapper(true)
 	if err != nil || !wrote {
 		t.Fatalf("force must overwrite: wrote=%v err=%v", wrote, err)
 	}
-	if raw, _ := os.ReadFile(batPath); !strings.Contains(string(raw), "cx.bat") {
+	if raw, _ := os.ReadFile(cmdPath); !strings.Contains(string(raw), "cx.cmd") {
 		t.Fatalf("force did not write the wrapper content:\n%s", raw)
 	}
 }
@@ -990,11 +990,11 @@ func TestInitSnippetPrintedOnStderr(t *testing.T) {
 }
 
 // TestShellSnippetForPlatform pins both platform snippet forms: the bare
-// POSIX cx() function, and on Windows the PowerShell function plus the
-// cmd.exe batch wrapper.
+// POSIX cx() function, and on Windows the PowerShell function calling the
+// real binary (cx.bin).
 func TestShellSnippetForPlatform(t *testing.T) {
 	const posixBin = "/usr/local/bin/cx"
-	const winBin = `C:\bin\cx.exe`
+	const winBin = `C:\bin\cx.bin`
 
 	posix, posixHint := shellSnippetFor("darwin", posixBin)
 	if !strings.Contains(posix, "cx() {") || !strings.Contains(posix, `gopath_bin="`+posixBin+`"`) {
@@ -1023,10 +1023,10 @@ func TestShellSnippetForPlatform(t *testing.T) {
 		t.Fatalf("Windows hint must mention $PROFILE: %q", winHint)
 	}
 
-	// Empty bin degrades to PATH-resolved names.
+	// Empty bin degrades to the documented layout path.
 	fallback, _ := shellSnippetFor("windows", "")
-	if !strings.Contains(fallback, "& \"cx.exe\"") {
-		t.Fatalf("empty bin should fall back to cx.exe:\n%s", fallback)
+	if !strings.Contains(fallback, "cx.bin") {
+		t.Fatalf("empty bin should fall back to cx.bin:\n%s", fallback)
 	}
 	posixFallback, _ := shellSnippetFor("linux", "")
 	if !strings.Contains(posixFallback, `gopath_bin="cx"`) {
