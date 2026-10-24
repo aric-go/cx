@@ -95,14 +95,16 @@ func sortedDirs(dirs []DirEntry) []DirEntry {
 // expansion is required for the same reason.
 func normalizeDir(dir string) (string, error) {
 	dir = strings.TrimSpace(dir)
-	if dir == "" {
-		return "", errors.New("empty directory")
+	if err := validateDir(dir); err != nil {
+		return "", err
 	}
-	// A newline would split the cd line the wrapper evals.
-	if strings.ContainsAny(dir, "\n\r") {
-		return "", errors.New("directory must not contain newlines")
-	}
+
 	dir = os.ExpandEnv(dir)
+	// Expansion can introduce a newline (e.g. "$NL/dir"), so validate again.
+	if err := validateDir(dir); err != nil {
+		return "", err
+	}
+
 	if dir == "~" || strings.HasPrefix(dir, "~/") {
 		home, err := os.UserHomeDir()
 		if err != nil {
@@ -115,6 +117,18 @@ func normalizeDir(dir string) (string, error) {
 		return "", fmt.Errorf("resolve %q: %w", dir, err)
 	}
 	return filepath.Clean(abs), nil
+}
+
+// validateDir rejects paths that cannot be represented on a single line of
+// shell input. formatCdLine cannot escape a newline into one command.
+func validateDir(dir string) error {
+	if dir == "" {
+		return errors.New("empty directory")
+	}
+	if strings.ContainsAny(dir, "\n\r") {
+		return errors.New("directory must not contain newlines")
+	}
+	return nil
 }
 
 // defaultConfigEntry is written by `cx init` as an example. It is stored

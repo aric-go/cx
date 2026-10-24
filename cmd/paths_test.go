@@ -371,6 +371,16 @@ func TestNormalizeDirRejectsNewlines(t *testing.T) {
 	}
 }
 
+func TestNormalizeDirRejectsNewlineFromEnvExpansion(t *testing.T) {
+	useTempHome(t)
+	// The literal value passes the first check; expansion introduces the
+	// newline, which must still be rejected rather than silently replaced.
+	t.Setenv("NL", "/tmp/one\ntwo")
+	if _, err := normalizeDir("$NL/dir"); err == nil {
+		t.Fatal("expected newline rejection after environment expansion")
+	}
+}
+
 func TestSelectDirWithNoDirsFails(t *testing.T) {
 	if _, err := picker.SelectDir(nil); err == nil || !strings.Contains(err.Error(), "no directories configured") {
 		t.Fatalf("expected no-directories error, got %v", err)

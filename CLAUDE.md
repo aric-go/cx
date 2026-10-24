@@ -4,7 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-This is a Go CLI application built with Cobra that follows a clean architecture pattern. The project uses Go 1.21.0 and implements a command-line interface with configuration management.
+This is a Go CLI directory-alias jumper built with Cobra, Viper and survey.
+The project uses Go 1.21.0. Bare `cx` shows an interactive picker and prints a
+`cd "path"` line; a `:cx` shell function evals that output to change directory.
 
 ## Development Commands
 
@@ -38,7 +40,7 @@ go test ./...
 go test -v ./...
 
 # Run tests for a specific package
-go test ./internal/config
+go test ./cmd
 ```
 
 ### Dependency Management
@@ -56,11 +58,15 @@ go mod verify
 ### Project Structure
 - `main.go` - Entry point that calls `cmd.Execute()`
 - `cmd/` - Cobra command definitions
-  - `root.go` - Root command with CLI setup and initialization
-- `internal/config/` - Configuration management
-  - `config.go` - Viper-based configuration initialization
-- `internal/assets/` - Configuration files
-  - `strings.yml` - Application strings and messages
+  - `root.go` - Root command: bare `cx` runs the interactive jump (`-d/--dry-run`,
+    `-e/--exists`); routes cobra output to stderr so stdout carries only cd lines
+  - `init.go` - `cx init`: creates the config file with an example entry
+  - `list.go` - `cx list`: sorted NAME/DIRECTORY table (printed to stderr)
+  - `paths.go` - Config layer: `$HOME/.config/cx/config.yml`, `dirs:` list of
+    `{name, path}`, path expansion (`$VAR`, `${VAR}`, leading `~`)
+- `internal/picker/` - survey.Select prompt (vim keys, fuzzy filter) returning
+  the selected index
+- `scripts/gopath.sh` - optional `:cx` shell snippet
 - `dist/` - Build output directory for compiled binaries
 - `package.json` - NPM scripts for building, running, and managing the project
 
@@ -71,14 +77,14 @@ go mod verify
 **Build System**: Uses NPM scripts as a task runner for Go commands with cross-compilation support
 
 **Configuration System**:
-- Config loaded from `internal/assets/strings.yml` via Viper
-- Uses `InitConfig()` to set up configuration paths and reading
-- Config values accessed via `viper.GetString()` and similar methods
+- Aliases live in `$HOME/.config/cx/config.yml` under a `dirs:` list
+- Read with a per-call `viper.New()` + `UnmarshalKey("dirs", ...)`
+- No bundled strings/assets; nothing is loaded at startup
+- Paths are stored literally and expanded only when used
 
 **Command Structure**:
-- Root command defined in `cmd/root.go`
-- Version hardcoded as "1.0.0" in root command
-- Welcome message and app description loaded from config
+- Root command defined in `cmd/root.go` (version "1.0.0", completion command disabled)
+- `cx init` writes an example entry only when the config file is absent
 
 ### Adding New Commands
 1. Create new command files in `cmd/` directory using Cobra CLI:
@@ -86,9 +92,10 @@ go mod verify
    cobra-cli add <command-name>
    ```
 2. Commands will automatically be registered with the root command
-3. Access configuration using Viper in command implementations
+3. Access entries through `LoadDirs()` in `cmd/paths.go`; write output to
+   stderr unless it is the `cd` line destined for the wrapper's `eval`
 
 ### Configuration
-- Configuration files use YAML format
-- App strings, welcome messages, and descriptions stored in `strings.yml`
-- Config initialization happens automatically when importing `config` package
+- Config file: `$HOME/.config/cx/config.yml` (YAML, `dirs:` list)
+- Created by `cx init` with `github -> $HOME/github`; edited by hand afterwards
+- `$VAR`/`${VAR}` and a leading `~` are expanded when an entry is used

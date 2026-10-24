@@ -39,6 +39,9 @@ to filter the configured directories and jump to one.`,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		return runJump(cmd)
 	},
+	// The :cx wrapper evals stdout, so only cd lines belong there. Disabling
+	// the generated completion command avoids shipping help-style output.
+	CompletionOptions: cobra.CompletionOptions{DisableDefaultCmd: true},
 }
 
 func init() {
