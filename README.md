@@ -69,19 +69,20 @@ go build -o cx.exe .
 - **Config path**: `%USERPROFILE%\.config\cx\config.yml` (the `.config/cx`
   dot-directory is legal on Windows). `$HOME` is often unset on Windows, so a
   literal `$HOME` in a config entry falls back to the user's home directory
-  (`%USERPROFILE%`); `~` expansion works the same way. You can also use
-  `%VAR%-free` env syntax is not supported — stick to `$VAR` / `${VAR}` /
-  `~` in config entries.
+  (`os.UserHomeDir()`, which reads `USERPROFILE`); `~` expansion works the
+  same way. Env-var syntax in config entries is `$VAR` / `${VAR}` only —
+  cmd.exe-style `%VAR%` is **not** supported.
 - **PowerShell**: add a function to your profile so the printed `cd` line is
   evaluated:
   ```powershell
   function global:cx { Invoke-Expression "$( & cx.exe @args )" }
   ```
-  The double-quoted `cd "path"` output is valid PowerShell. One caveat: the
-  binary escapes `\`, `"`, `$` and `` ` `` for POSIX shells, and PowerShell
-  treats `` ` `` (not `\`) as its escape character, so paths containing a
-  backtick or `$` may not evaluate correctly. Ordinary paths (spaces, CJK,
-  `\`) are fine.
+  The output is a double-quoted `cd "path"` line. The binary escapes `\`,
+  `"`, `$` and `` ` `` for POSIX shells, and PowerShell treats `` ` `` (not
+  `\`) as its escape character, so paths containing a backtick or `$` may not
+  evaluate correctly. This has not been verified on a real Windows machine —
+  please test your own paths (especially UNC paths like `\\server\share`)
+  before relying on it.
 - **cmd.exe**: `cx list`, `cx init` and `cx -d` work, but cmd.exe has no clean
   way to eval the `cd` output, so the jump flow is not supported there. Use
   PowerShell.

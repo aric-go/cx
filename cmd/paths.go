@@ -99,7 +99,7 @@ func normalizeDir(dir string) (string, error) {
 		return "", err
 	}
 
-	dir = expandHome(os.ExpandEnv(dir))
+	dir = os.ExpandEnv(expandHome(dir))
 	// Expansion can introduce a newline (e.g. "$NL/dir"), so validate again.
 	if err := validateDir(dir); err != nil {
 		return "", err
@@ -119,14 +119,14 @@ func normalizeDir(dir string) (string, error) {
 	return filepath.Clean(abs), nil
 }
 
-// expandHome replaces an unset $HOME / ${HOME} with the current user's home
-// directory. $HOME is often unset on Windows, where the home directory lives
-// in USERPROFILE; os.UserHomeDir handles that portably. Literals the user
-// wrote in the config are left alone.
+// expandHome replaces $HOME / ${HOME} with the current user's home directory.
+// $HOME is often unset on Windows, where the home directory lives in
+// USERPROFILE; os.UserHomeDir handles that portably. The replacement happens
+// before os.ExpandEnv: with HOME unset, ExpandEnv would swallow $HOME to an
+// empty string and the fallback could never fire. Matching is boundary-aware
+// ($HOME must be followed by end-of-string, a path separator, or another $)
+// so variables like $HOMEDRIVE are not mangled.
 func expandHome(dir string) string {
-	if !strings.Contains(dir, "$HOME") && !strings.Contains(dir, "${HOME}") {
-		return dir
-	}
 	home, ok := os.LookupEnv("HOME")
 	if !ok || home == "" {
 		if h, err := os.UserHomeDir(); err == nil {
@@ -134,10 +134,24 @@ func expandHome(dir string) string {
 		}
 	}
 	if home == "" {
-		return dir
+		// Nothing to resolve to (e.g. unix with HOME empty). Returning the
+		// literal keeps "$HOME/x" intact; os.ExpandEnv then expands it to an
+		// empty string, and the caller sees the expanded path, not a leftover
+		// "$HOME". Returning a lone "$" here would be re-expanded by
+		// os.ExpandEnv into nothing anyway, so drop it.
+		return os.Expand(dir, func(key string) string {
+			if key == "HOME" {
+				return ""
+			}
+			return "$" + key
+		})
 	}
-	dir = strings.ReplaceAll(dir, "${HOME}", home)
-	return strings.ReplaceAll(dir, "$HOME", home)
+	return os.Expand(dir, func(key string) string {
+		if key == "HOME" {
+			return home
+		}
+		return "$" + key
+	})
 }
 
 // validateDir rejects paths that cannot be represented on a single line of

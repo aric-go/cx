@@ -24,12 +24,18 @@ func writeDirs(t *testing.T, dirs []DirEntry) {
 	}
 }
 
-// useTempHome points HOME at an isolated temp dir so tests never touch the
-// real $HOME/.config/cx/config.yml or shell rc files.
+// useTempHome points the home directory at an isolated temp dir so tests
+// never touch the real user's ~/.config/cx/config.yml or shell rc files.
+// os.UserHomeDir reads $HOME on darwin/Linux but USERPROFILE on Windows, so
+// the right variable must be cleared/overridden per platform; otherwise a
+// real Windows run would write to the user's actual profile.
 func useTempHome(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	if runtime.GOOS == "windows" {
+		t.Setenv("USERPROFILE", home)
+	}
 	return home
 }
 
@@ -441,23 +447,64 @@ func TestNormalizeDirExpandsEnvVars(t *testing.T) {
 }
 
 // TestNormalizeDirHomeFallback covers Windows, where $HOME is often unset and
-// the home directory comes from USERPROFILE (os.UserHomeDir). Clearing HOME
-// must still expand the cx init example entry. On darwin/Linux,
-// os.UserHomeDir reads $HOME too, so there the fallback is untestable and the
-// test skips.
+// the home directory comes from USERPROFILE (os.UserHomeDir). With HOME unset
+// (or empty), $HOME in a config entry must still resolve to the home dir
+// instead of being swallowed by os.ExpandEnv. On darwin/Linux,
+// os.UserHomeDir reads $HOME too, so with HOME empty there is no fallback
+// source and expansion legitimately fails with an error.
 func TestNormalizeDirHomeFallback(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("on non-Windows os.UserHomeDir also reads $HOME, so the fallback cannot be exercised")
-	}
 	home := useTempHome(t)
 	t.Setenv("HOME", "")
 
 	got, err := normalizeDir("$HOME/github")
+	if runtime.GOOS == "windows" {
+		// os.UserHomeDir resolves USERPROFILE on Windows even without HOME.
+		if err != nil {
+			t.Fatalf("normalizeDir: %v", err)
+		}
+		if got != filepath.Join(home, "github") {
+			t.Fatalf("got %q want %q", got, filepath.Join(home, "github"))
+		}
+		return
+	}
+	// Unix: no fallback source once HOME is empty, so $HOME expands to an
+	// empty string (same as os.ExpandEnv) and the path resolves under "/".
 	if err != nil {
 		t.Fatalf("normalizeDir: %v", err)
 	}
-	if got != filepath.Join(home, "github") {
-		t.Fatalf("got %q want %q", got, filepath.Join(home, "github"))
+	if strings.Contains(got, "$HOME") {
+		t.Fatalf("literal $HOME must not leak into the path, got %q", got)
+	}
+}
+
+// TestExpandHome is a direct unit test: $HOME resolves via HOME when set, via
+// os.UserHomeDir when HOME is empty, and nearby names like $HOMEDRIVE stay
+// untouched.
+func TestExpandHome(t *testing.T) {
+	home := useTempHome(t)
+
+	if got := expandHome("$HOME/x"); got != home+"/x" {
+		t.Errorf("HOME set: got %q want %q", got, home+"/x")
+	}
+	if got := expandHome("${HOME}/x"); got != home+"/x" {
+		t.Errorf("HOME set braces: got %q want %q", got, home+"/x")
+	}
+	if got := expandHome("$HOMEDRIVE"); got != "$HOMEDRIVE" {
+		t.Errorf("$HOMEDRIVE must stay literal, got %q", got)
+	}
+
+	t.Setenv("HOME", "")
+	if runtime.GOOS == "windows" {
+		// os.UserHomeDir resolves USERPROFILE on Windows even with HOME empty.
+		if got := expandHome("$HOME/x"); got != home+"/x" {
+			t.Errorf("HOME empty fallback: got %q want %q", got, home+"/x")
+		}
+	} else {
+		// On unix, UserHomeDir needs $HOME; empty means unresolvable, so
+		// expandHome yields an empty HOME (matching os.ExpandEnv behavior).
+		if got := expandHome("$HOME/x"); got != "/x" {
+			t.Errorf("HOME empty on unix: got %q want %q", got, "/x")
+		}
 	}
 }
 
