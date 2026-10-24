@@ -1,0 +1,67 @@
+# cx
+
+> A directory-alias jump tool built with Go + Cobra + Viper + survey. Configure
+> named aliases for local directories, then run `cx` in any shell to pick one
+> from a fuzzy-filterable interactive list and jump there.
+
+A child process cannot change its parent shell's working directory, so `cx`
+prints a `cd "path"` line on stdout and a thin shell wrapper (bash/zsh
+function, PowerShell function, or cmd.exe batch file) evals it. Stdout is
+strictly reserved for cd lines — help, prompts, `cx list`, `--dry-run` output
+and errors all go to stderr — so wrappers can eval stdout unconditionally.
+
+Key facts for navigating this repository:
+
+- Config lives at `~/.config/cx/config.yml` (Windows:
+  `%USERPROFILE%\.config\cx\config.yml`) as a `paths:` list of
+  `{name, path}` entries; `$VAR`/`${VAR}` and a leading `~` are expanded at
+  use time.
+- Subcommands: bare `cx` (interactive picker), `cx list`, `cx init`
+  (creates the config + platform wrappers). `-d/--dry-run` and `-e/--exists`
+  are root flags.
+- Windows layout: the real binary is `cx.core.exe`; `cx.cmd` (auto-written by
+  `cx init`) is the PATHEXT-visible wrapper. See the config guide for the
+  naming rules and verified pitfalls.
+- Shell snippet templates are embedded via `go:embed` from
+  `internal/assets/`.
+
+## Documentation
+
+- [README](README.md): build, install, usage, per-shell wrapper setup, flag
+  reference, and eval-safety contract (stdout = cd lines only)
+- [Configuration Guide](docs/002-config-guide.md): per-platform setup
+  (macOS/Linux, Windows PowerShell, Windows cmd.exe) with a live-verified
+  behavior matrix and pitfall log (setlocal, PATHEXT, for /f redirection)
+
+## Specifications
+
+- [Original Prompt](docs/001-prompt.md): historical design prompt that
+  started the project (describes the earlier `goto` design; superseded)
+- [CLAUDE.md](CLAUDE.md): repository guidance for AI coding agents —
+  architecture, command layout, config layer, output-routing rules
+
+## Source Layout
+
+- [cmd/root.go](cmd/root.go): bare-`cx` interactive jump, `-d`/`-e` flags,
+  stdout/stderr routing and the unwrapped-cd warning
+- [cmd/paths.go](cmd/paths.go): config layer — load/save, `$VAR`/`~`
+  expansion, path validation
+- [cmd/init.go](cmd/init.go): `cx init` — config bootstrap, cx.cmd wrapper
+  generation on Windows, shell snippet printing
+- [cmd/list.go](cmd/list.go): `cx list` sorted alias table
+- [internal/picker/picker.go](internal/picker/picker.go): survey.Select
+  prompt (vim keys, fuzzy filter) returning the selected index
+- [internal/assets](internal/assets): go:embed templates — POSIX/PowerShell
+  snippets and the cx.cmd wrapper template
+
+## Configuration
+
+- [scripts/gopath.sh](scripts/gopath.sh): optional bash/zsh `cx` wrapper
+  (POSIX only; `cx init` prints the equivalent snippet)
+- [scripts/cx.cmd](scripts/cx.cmd): cmd.exe wrapper source (Windows; also
+  auto-written by `cx init`)
+- [package.json](package.json): npm-script task runner — build, cross-compile
+  (`build:macos`/`build:linux`/`build:windows`), bin:link/unlink
+- [justfile](justfile): `just deploy-windows` — build and deploy
+  `cx.core.exe` to a Windows host, then run `cx init` remotely
+- [go.mod](go.mod): Go module definition (Go 1.21, Cobra, Viper, survey)
