@@ -57,6 +57,36 @@ repeated spaces or tabs survive word splitting.
 so a failed jump (for example `:cx -e` on a moved directory) still exits 0 in
 an interactive shell. Run `cx -e` directly when you need the exit code.
 
+## Windows
+
+The binary builds for Windows and the core commands work as-is:
+
+```shell
+pnpm build:windows       # dist/cx-windows-amd64.exe, or:
+go build -o cx.exe .
+```
+
+- **Config path**: `%USERPROFILE%\.config\cx\config.yml` (the `.config/cx`
+  dot-directory is legal on Windows). `$HOME` is often unset on Windows, so a
+  literal `$HOME` in a config entry falls back to the user's home directory
+  (`%USERPROFILE%`); `~` expansion works the same way. You can also use
+  `%VAR%-free` env syntax is not supported — stick to `$VAR` / `${VAR}` /
+  `~` in config entries.
+- **PowerShell**: add a function to your profile so the printed `cd` line is
+  evaluated:
+  ```powershell
+  function global:cx { Invoke-Expression "$( & cx.exe @args )" }
+  ```
+  The double-quoted `cd "path"` output is valid PowerShell. One caveat: the
+  binary escapes `\`, `"`, `$` and `` ` `` for POSIX shells, and PowerShell
+  treats `` ` `` (not `\`) as its escape character, so paths containing a
+  backtick or `$` may not evaluate correctly. Ordinary paths (spaces, CJK,
+  `\`) are fine.
+- **cmd.exe**: `cx list`, `cx init` and `cx -d` work, but cmd.exe has no clean
+  way to eval the `cd` output, so the jump flow is not supported there. Use
+  PowerShell.
+- The `:cx` bash/zsh wrapper and `npm run bin:link` are POSIX-only.
+
 ## Usage
 
 ```shell
@@ -103,7 +133,8 @@ dirs:
 Paths are stored literally and expanded when used (by `cx` and `cx list`):
 
 - `$VAR` and `${VAR}` expand from the environment (`$HOME/github`,
-  `${HOME}/github`).
+  `${HOME}/github`); on Windows an unset `$HOME` falls back to the user's
+  home directory.
 - A leading `~` expands to your home directory.
 
 Expansion happens at use time because the `cd` command is double-quoted, which

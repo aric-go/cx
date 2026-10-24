@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -436,6 +437,27 @@ func TestNormalizeDirExpandsEnvVars(t *testing.T) {
 		if got != tc.want {
 			t.Errorf("normalizeDir(%q) = %q, want %q", tc.in, got, tc.want)
 		}
+	}
+}
+
+// TestNormalizeDirHomeFallback covers Windows, where $HOME is often unset and
+// the home directory comes from USERPROFILE (os.UserHomeDir). Clearing HOME
+// must still expand the cx init example entry. On darwin/Linux,
+// os.UserHomeDir reads $HOME too, so there the fallback is untestable and the
+// test skips.
+func TestNormalizeDirHomeFallback(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("on non-Windows os.UserHomeDir also reads $HOME, so the fallback cannot be exercised")
+	}
+	home := useTempHome(t)
+	t.Setenv("HOME", "")
+
+	got, err := normalizeDir("$HOME/github")
+	if err != nil {
+		t.Fatalf("normalizeDir: %v", err)
+	}
+	if got != filepath.Join(home, "github") {
+		t.Fatalf("got %q want %q", got, filepath.Join(home, "github"))
 	}
 }
 

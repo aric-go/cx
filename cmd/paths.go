@@ -99,7 +99,7 @@ func normalizeDir(dir string) (string, error) {
 		return "", err
 	}
 
-	dir = os.ExpandEnv(dir)
+	dir = expandHome(os.ExpandEnv(dir))
 	// Expansion can introduce a newline (e.g. "$NL/dir"), so validate again.
 	if err := validateDir(dir); err != nil {
 		return "", err
@@ -117,6 +117,27 @@ func normalizeDir(dir string) (string, error) {
 		return "", fmt.Errorf("resolve %q: %w", dir, err)
 	}
 	return filepath.Clean(abs), nil
+}
+
+// expandHome replaces an unset $HOME / ${HOME} with the current user's home
+// directory. $HOME is often unset on Windows, where the home directory lives
+// in USERPROFILE; os.UserHomeDir handles that portably. Literals the user
+// wrote in the config are left alone.
+func expandHome(dir string) string {
+	if !strings.Contains(dir, "$HOME") && !strings.Contains(dir, "${HOME}") {
+		return dir
+	}
+	home, ok := os.LookupEnv("HOME")
+	if !ok || home == "" {
+		if h, err := os.UserHomeDir(); err == nil {
+			home = h
+		}
+	}
+	if home == "" {
+		return dir
+	}
+	dir = strings.ReplaceAll(dir, "${HOME}", home)
+	return strings.ReplaceAll(dir, "$HOME", home)
 }
 
 // validateDir rejects paths that cannot be represented on a single line of
