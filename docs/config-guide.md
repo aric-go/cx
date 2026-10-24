@@ -97,23 +97,27 @@ function global:cx {
 
 ```bat
 @echo off
-setlocal enabledelayedexpansion
 
-:: capture cx output and execute each printed cd line
-for /f "delims=" %%a in ('c:\bin\cx.exe %*') do (
+:: cx.bat - cmd.exe wrapper for the cx directory jumper.
+:: Usage: cx.bat <alias>   (the interactive picker needs a real console
+:: on stdin, so inside this wrapper pass the alias explicitly)
+::
+:: NOTE: no "setlocal" here - under some environments (e.g. SSH sessions on
+:: Windows Server) setlocal makes the for /f body not execute the cd line.
+
+for /f "delims=" %%a in ('cx.exe %*') do (
     %%a
 )
-endlocal
 ```
 
 **3. 使用**
 
 ```bat
-cx github    :: 传别名直接跳转
+cx github    :: 传别名直接跳转（裸 cx 经由 bat 管道，无法跳转）
 cx list      :: 列表
 cx -d        :: 干跑
 ```
 
-> **cmd 下不能交互选择**：`for /f` 会把 `cx.exe` 的 stdin 重定向到管道，
-> 交互式选择器无法读取控制台。cmd 用户请显式传别名（`cx github`）；
-> 想要交互选择请用 PowerShell。PowerShell 下 `cx`（不带参数）不受影响。
+> **cmd 下请显式传别名**：`cx github` 直接跳转；裸 `cx` 经由 bat 的
+> `for /f` 管道运行，交互式选择器无法读取控制台，只会打印 cd 行不执行。
+> 想要交互选择请用 PowerShell（不受影响）。

@@ -101,10 +101,12 @@ go build -o cx.exe .
   before relying on it.
 - **cmd.exe**: `cx.exe` under cmd's `for /f` pipe has no console on stdin, so
   the interactive picker cannot run there. The batch wrapper therefore passes
-  an **explicit alias**: `cx.bat work` jumps to the `work` entry without the
-  picker. Bare `cx.bat` fails with a hint instead of hanging. `cx init`
-  prints the batch file on Windows; save it as `C:\bin\cx.bat` (next to the
-  binary). `cx list`, `cx init` and `cx -d` also work directly in cmd.exe.
+  an **explicit alias**: `cx.bat work` (or just `cx work`) jumps to the `work`
+  entry without the picker. Bare `cx` in cmd only prints the cd line without
+  jumping. `cx init` prints the batch file on Windows; save it as
+  `C:\bin\cx.bat` (next to the binary). `cx list`, `cx init` and `cx -d` also
+  work directly in cmd.exe. Note: the wrapper must NOT use `setlocal` — with
+  it the for /f body never executes the cd line (verified live over SSH).
 - **Alias jump (all shells)**: `cx <alias>` skips the picker and prints the
   cd line for that alias directly — useful in scripts and anywhere stdin is
   not a terminal. Unknown aliases fail with a `cx list` hint.
