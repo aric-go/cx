@@ -116,11 +116,15 @@ PowerShell 包装仍需手动（贴到 `$PROFILE`）。
 **3. 使用**
 
 ```bat
-cx github    :: 传别名直接跳转（裸 cx 经由 bat 管道无控制台，会报错提示）
-cx list      :: 列表
-cx -d        :: 干跑
+cx.bat github    :: 显式运行 bat：传别名直接跳转（cmd 下唯一能跳的方式）
+cx github        :: 注意：PATHEXT 解析到 cx.exe（EXE 优先于 BAT），
+                 :: cd 行打印在提示符上但不会执行；cx 会在 stderr 提示
+cx list          :: 列表
+cx -d            :: 干跑
 ```
 
-> **cmd 下请显式传别名**：`cx github` 直接跳转；裸 `cx` 经由 bat 的
-> `for /f` 管道运行，交互式选择器无法读取控制台，只会打印 cd 行不执行。
-> 想要交互选择请用 PowerShell（不受影响）。
+> **cmd 下必须显式运行 `cx.bat <别名>`**：cmd 的 PATHEXT 让 `cx` 解析到
+> `cx.exe`（EXE 优先于 BAT），无论带不带别名都只是打印 cd 行、不会执行；
+> 此时 stdout 是控制台（没有被包装捕获），cx 会在 stderr 打印提示。
+> 只有显式 `cx.bat <别名>`（for /f 捕获 stdout）才能真正跳转。
+> 想要交互选择请用 PowerShell（`$()` 捕获 stdout 并求值，不受影响）。

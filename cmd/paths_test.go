@@ -392,6 +392,63 @@ func TestRunJumpExplicitAliasDryRunAndExists(t *testing.T) {
 	}
 }
 
+// TestWarnUnwrappedCd pins the Windows hint: when stdout is a console (no
+// wrapper is capturing stdout, e.g. plain `cx <alias>` resolving to cx.exe
+// via PATHEXT), the cd line is followed by a stderr hint. POSIX and captured
+// stdout stay silent.
+func TestWarnUnwrappedCd(t *testing.T) {
+	writeDirs(t, []DirEntry{{Name: "work", Path: "/w"}})
+
+	run := func(goos string, outConsole bool) (string, string) {
+		stdout, stderr, err := runWithGOOS(t, goos, outConsole, []string{"work"})
+		if err != nil {
+			t.Fatalf("runJump: %v", err)
+		}
+		return stdout, stderr
+	}
+
+	// Windows + console stdout: hint fires.
+	stdout, stderr := run("windows", true)
+	if !strings.Contains(stdout, `cd "/w"`) {
+		t.Fatalf("cd line missing on stdout: %q", stdout)
+	}
+	if !strings.Contains(stderr, "cx.bat <alias>") {
+		t.Fatalf("stderr hint missing:\n%s", stderr)
+	}
+
+	// Windows + captured stdout (PowerShell $() / for /f): silent.
+	_, stderr = run("windows", false)
+	if stderr != "" {
+		t.Fatalf("captured stdout must stay silent, got %q", stderr)
+	}
+
+	// POSIX: never a hint.
+	_, stderr = run("darwin", true)
+	if stderr != "" {
+		t.Fatalf("POSIX must not hint, got %q", stderr)
+	}
+}
+
+// runWithGOOS runs runJump with runtime.GOOS and stdoutIsConsole stubbed so
+// the warnUnwrappedCd branch is exercised on any platform.
+func runWithGOOS(t *testing.T, goos string, outConsole bool, args []string) (string, string, error) {
+	t.Helper()
+	var cdBuf, errBuf bytes.Buffer
+	origOut, origGOOS, origOutConsole := cdOut, runtimeGOOS, stdoutIsConsole
+	cdOut = &cdBuf
+	runtimeGOOS = goos
+	stdoutIsConsole = func() bool { return outConsole }
+	rootCmd.SetErr(&errBuf)
+	t.Cleanup(func() {
+		cdOut = origOut
+		runtimeGOOS = origGOOS
+		stdoutIsConsole = origOutConsole
+		rootCmd.SetErr(nil)
+	})
+	err := runJump(rootCmd, args)
+	return cdBuf.String(), errBuf.String(), err
+}
+
 func TestRunJumpUnknownAliasFails(t *testing.T) {
 	writeDirs(t, []DirEntry{{Name: "work", Path: "/w"}})
 

@@ -99,20 +99,22 @@ go build -o cx.exe .
   evaluate correctly. This has not been verified on a real Windows machine —
   please test your own paths (especially UNC paths like `\\server\share`)
   before relying on it.
-- **cmd.exe**: `cx.exe` under cmd's `for /f` pipe has no console on stdin, so
-  the interactive picker cannot run there. The batch wrapper therefore passes
-  an **explicit alias**: `cx.bat work` (or just `cx work`) jumps to the `work`
-  entry without the picker. Bare `cx` in cmd errors with a hint (the stdin
-  console check via `GetConsoleMode` rejects the pipe) — use `cx <alias>`.
-  **`cx init` creates `cx.bat` automatically** next to the binary (e.g.
-  `C:\bin\cx.bat`); it leaves an existing file untouched, and
-  `cx init --force` overwrites it. The PowerShell wrapper stays manual.
+- **cmd.exe**: the only jumping form is **`cx.bat <alias>`** (explicitly
+  running the bat, so cmd's `for /f` captures the cd line and executes it).
+  Plain `cx` / `cx <alias>` resolves via PATHEXT to cx.exe (EXE beats BAT):
+  the picker/alias works and the cd line prints, but nothing evals it — no
+  jump. When stdout is a console (nothing capturing), cx prints a stderr hint
+  saying exactly that. **`cx init` creates `cx.bat` automatically** next to
+  the binary (e.g. `C:\bin\cx.bat`); it leaves an existing file untouched,
+  and `cx init --force` overwrites it. The PowerShell wrapper stays manual.
   `cx list`, `cx init` and `cx -d` also work directly in cmd.exe. Note: the
   wrapper must NOT use `setlocal` — with it the for /f body never executes
   the cd line (verified live over SSH).
 - **Alias jump (all shells)**: `cx <alias>` skips the picker and prints the
-  cd line for that alias directly — useful in scripts and anywhere stdin is
-  not a terminal. Unknown aliases fail with a `cx list` hint.
+  cd line for that alias directly — useful in scripts and anywhere a wrapper
+  evals stdout (POSIX eval, PowerShell `Invoke-Expression`, `cx.bat`).
+  On cmd.exe use `cx.bat <alias>` instead. Unknown aliases fail with a
+  `cx list` hint.
 - The bash/zsh `cx` wrapper and `npm run bin:link` are POSIX-only.
 
 ## Usage

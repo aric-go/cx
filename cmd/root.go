@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 	"strings"
 
 	"cx/internal/picker"
@@ -116,8 +117,34 @@ func runJump(cmd *cobra.Command, args []string) error {
 	}
 
 	fmt.Fprintln(cdOut, formatCdLine(dir))
+	warnUnwrappedCd(cmd)
 	return nil
 }
+
+// runtimeGOOS mirrors runtime.GOOS as a variable so tests can stub the
+// windows-only hint branch on any platform.
+var runtimeGOOS = runtime.GOOS
+
+// warnUnwrappedCd prints a stderr hint when the cd line cannot have been
+// eval-ed by any wrapper. On Windows, plain `cx` (bare or with an alias)
+// resolves via PATHEXT to cx.exe — EXE beats BAT — so unless stdout is
+// captured (PowerShell $(), cmd for /f, the bat), the printed cd line just
+// sits at the prompt. A console stdout means nothing is capturing it, which
+// is exactly that case. POSIX shells use eval wrappers, so no hint there.
+func warnUnwrappedCd(cmd *cobra.Command) {
+	if runtimeGOOS != "windows" {
+		return
+	}
+	if !stdoutIsConsole() {
+		return
+	}
+	fmt.Fprintln(cmd.ErrOrStderr(),
+		`note: the cd line above was printed but no wrapper is eval-ing it; use the PowerShell cx function, or run "cx.bat <alias>" in cmd`)
+}
+
+// stdoutIsConsole is a variable so tests can exercise the hint without a
+// real Windows console (mirrors the stdinIsTTY pattern).
+var stdoutIsConsole = stdoutIsConsoleDefault
 
 // stdinIsTerminal reports whether stdin is a real interactive console. When
 // it is not, the survey picker cannot read keypresses and the alias argument

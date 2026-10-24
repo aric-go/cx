@@ -8,3 +8,9 @@ package cmd
 func stdinIsConsole() bool {
 	return true
 }
+
+// stdoutIsConsoleDefault is only consulted on Windows (guarded by GOOS in
+// warnUnwrappedCd), so on other platforms it stays false and never fires.
+func stdoutIsConsoleDefault() bool {
+	return false
+}
