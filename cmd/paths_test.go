@@ -696,7 +696,7 @@ func TestInitSnippetPrintedOnStderr(t *testing.T) {
 	home := useTempHome(t)
 
 	const fakeBin = "/opt/cx/bin/cx"
-	printShellSnippetForTest = func(errOut io.Writer, bin string) {
+	printShellSnippetForTest = func(errOut io.Writer, _ string) {
 		// Simulate a resolved path by checking the hook receives the real
 		// resolution separately; here we write with a known path.
 		fmt.Fprint(errOut, shellSnippet(fakeBin))
