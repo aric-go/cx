@@ -92,8 +92,9 @@ function global:cx {
 
 **2. 配 cmd**
 
-`cx init` 会打印一个 batch 包装，保存为 PATH 上的 `cx.bat`
-（如 `C:\bin\cx.bat`，仓库里也有 `scripts/cx.bat`）：
+`cx init` 会**自动创建** `cx.bat` 到 cx.exe 同目录（如 `C:\bin\cx.bat`），
+已存在则不动，`cx init --force` 覆盖。写入的内容与 `scripts/cx.bat` 一致
+（CRLF 行尾）：
 
 ```bat
 @echo off
@@ -110,10 +111,12 @@ for /f "delims=" %%a in ('cx.exe %*') do (
 )
 ```
 
+PowerShell 包装仍需手动（贴到 `$PROFILE`）。
+
 **3. 使用**
 
 ```bat
-cx github    :: 传别名直接跳转（裸 cx 经由 bat 管道，无法跳转）
+cx github    :: 传别名直接跳转（裸 cx 经由 bat 管道无控制台，会报错提示）
 cx list      :: 列表
 cx -d        :: 干跑
 ```

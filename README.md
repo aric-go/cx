@@ -102,11 +102,14 @@ go build -o cx.exe .
 - **cmd.exe**: `cx.exe` under cmd's `for /f` pipe has no console on stdin, so
   the interactive picker cannot run there. The batch wrapper therefore passes
   an **explicit alias**: `cx.bat work` (or just `cx work`) jumps to the `work`
-  entry without the picker. Bare `cx` in cmd only prints the cd line without
-  jumping. `cx init` prints the batch file on Windows; save it as
-  `C:\bin\cx.bat` (next to the binary). `cx list`, `cx init` and `cx -d` also
-  work directly in cmd.exe. Note: the wrapper must NOT use `setlocal` — with
-  it the for /f body never executes the cd line (verified live over SSH).
+  entry without the picker. Bare `cx` in cmd errors with a hint (the stdin
+  console check via `GetConsoleMode` rejects the pipe) — use `cx <alias>`.
+  **`cx init` creates `cx.bat` automatically** next to the binary (e.g.
+  `C:\bin\cx.bat`); it leaves an existing file untouched, and
+  `cx init --force` overwrites it. The PowerShell wrapper stays manual.
+  `cx list`, `cx init` and `cx -d` also work directly in cmd.exe. Note: the
+  wrapper must NOT use `setlocal` — with it the for /f body never executes
+  the cd line (verified live over SSH).
 - **Alias jump (all shells)**: `cx <alias>` skips the picker and prints the
   cd line for that alias directly — useful in scripts and anywhere stdin is
   not a terminal. Unknown aliases fail with a `cx list` hint.

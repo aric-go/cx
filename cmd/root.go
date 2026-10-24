@@ -119,10 +119,19 @@ func runJump(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-// stdinIsTerminal reports whether stdin is a console. When it is not (for
-// example under the cmd.exe wrapper's for /f pipe), the survey picker cannot
-// read keypresses, so the alias argument is required instead.
+// stdinIsTerminal reports whether stdin is a real interactive console. When
+// it is not, the survey picker cannot read keypresses and the alias argument
+// is required instead.
+//
+// os.Stdin's ModeCharDevice check alone is not enough on Windows: when cmd.exe
+// runs the wrapper's for /f pipe, conhost still reports the stdin handle as a
+// character device, so the picker starts and then misbehaves. The reliable
+// check on Windows is whether GetConsoleMode succeeds on the handle — it
+// fails for pipes and redirected files regardless of what the mode bits say.
 func stdinIsTerminal() bool {
+	if !stdinIsConsole() {
+		return false
+	}
 	info, err := os.Stdin.Stat()
 	if err != nil {
 		return false

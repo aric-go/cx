@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -701,6 +702,63 @@ func TestInitConfigFileIsNonDestructive(t *testing.T) {
 	}
 }
 
+// TestWriteBatFile pins the cx.bat write behavior: CRLF content matching
+// scripts/cx.bat, non-destructive without force, overwritten with force.
+// Platform-independent: it writes to a temp executable location via the
+// injectable hook, so it runs on darwin too.
+func TestWriteBatFile(t *testing.T) {
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "cx.exe")
+	if err := os.WriteFile(exe, []byte("stub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	batPath := filepath.Join(dir, "cx.bat")
+
+	executableForTest = func() (string, error) { return exe, nil }
+	t.Cleanup(func() { executableForTest = os.Executable })
+
+	// First write creates the file with CRLF line endings.
+	wrote, got, err := writeBatFile(false)
+	if err != nil || !wrote || got != batPath {
+		t.Fatalf("first write: wrote=%v path=%q err=%v", wrote, got, err)
+	}
+	raw, err := os.ReadFile(batPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "for /f \"delims=\" %%a in ('cx.exe %*')") {
+		t.Fatalf("bat content missing for /f body:\n%s", raw)
+	}
+	if !strings.Contains(string(raw), "\r\n") {
+		t.Fatalf("bat file must use CRLF line endings")
+	}
+	if !strings.Contains(string(raw), `no "setlocal" here`) {
+		t.Fatalf("bat file must document (and use) the no-setlocal rule:\n%s", raw)
+	}
+	if regexp.MustCompile(`(?m)^setlocal`).Match(raw) {
+		t.Fatalf("bat file must not use setlocal:\n%s", raw)
+	}
+
+	// Existing file is untouched without force, overwritten with force.
+	if err := os.WriteFile(batPath, []byte("mine"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	wrote, _, err = writeBatFile(false)
+	if err != nil || wrote {
+		t.Fatalf("existing bat must be left alone: wrote=%v err=%v", wrote, err)
+	}
+	if raw, _ := os.ReadFile(batPath); string(raw) != "mine" {
+		t.Fatalf("existing bat content changed: %q", raw)
+	}
+	wrote, _, err = writeBatFile(true)
+	if err != nil || !wrote {
+		t.Fatalf("force must overwrite: wrote=%v err=%v", wrote, err)
+	}
+	if raw, _ := os.ReadFile(batPath); !strings.Contains(string(raw), "cx.bat") {
+		t.Fatalf("force did not write the wrapper content:\n%s", raw)
+	}
+}
+
 func TestInitConfigFileForceOverwrites(t *testing.T) {
 	home := useTempHome(t)
 	configPath := filepath.Join(home, ".config", "cx", "config.yml")
@@ -899,11 +957,13 @@ func TestShellSnippetForPlatform(t *testing.T) {
 		!strings.Contains(win, `Invoke-Expression "$( & "`+psQuoted+`" @args )"`) {
 		t.Fatalf("PowerShell snippet wrong:\n%s", win)
 	}
-	if !strings.Contains(win, "for /f \"delims=\" %%a in ('"+winBin+" %*')") {
-		t.Fatalf("cmd.exe batch wrapper missing or wrong:\n%s", win)
+	// The cmd.exe wrapper is written to disk, not printed; the printed output
+	// is PowerShell-only and must not contain batch syntax.
+	if strings.Contains(win, "for /f") || strings.Contains(win, "@echo off") {
+		t.Fatalf("PowerShell snippet must not contain batch syntax:\n%s", win)
 	}
-	if !strings.Contains(winHint, "$PROFILE") || !strings.Contains(winHint, "cx.bat") {
-		t.Fatalf("Windows hint must mention $PROFILE and cx.bat: %q", winHint)
+	if !strings.Contains(winHint, "$PROFILE") {
+		t.Fatalf("Windows hint must mention $PROFILE: %q", winHint)
 	}
 
 	// Empty bin degrades to PATH-resolved names.
