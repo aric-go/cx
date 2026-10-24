@@ -177,9 +177,7 @@ func shellSnippetFor(goos, bin string) (snippet, hint string) {
 
 // executableForTest lets tests inject the running binary's path so the bat
 // write can be exercised on non-Windows platforms.
-var executableForTest = os.Executable
-
-// writeBatFile writes the cx.bat wrapper next to the running binary on
+var executableForTest = os.Executable// writeBatFile writes the cx.bat wrapper next to the running binary on
 // Windows and reports whether it wrote the file. Existing files are left
 // untouched unless force is set. Returns the written (or existing) path.
 func writeBatFile(force bool) (wrote bool, path string, err error) {
@@ -216,9 +214,6 @@ var printShellSnippetForTest = func(errOut io.Writer, goos, bin string) {
 		fmt.Fprintf(errOut, "\nthen \"source ~/.zshrc\" or open a new shell.\n")
 	}
 }
-
-// writeBatFileForTest lets tests stub the bat write on non-Windows platforms.
-var writeBatFileForTest = writeBatFile
 
 // printShellSnippet writes the platform wrapper to errOut (stdout must stay
 // cd-line-only) with a short paste hint. Printed on every init run.
