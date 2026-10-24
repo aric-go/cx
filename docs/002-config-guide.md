@@ -61,9 +61,11 @@ cx list
 pnpm build:windows     # 产出 dist/cx-windows-amd64.exe
 ```
 
-把 exe 放到如 `C:\bin\cx.bin`（**注意是 cx.bin，不是 cx.exe**），并将
-`C:\bin` 加入 PATH。命名很关键：`cx` 会经 PATHEXT 解析到 `cx init` 写出的
-`cx.cmd` 包装，cmd 和 PowerShell 都会包装求值，而不是直接跑 exe。
+把 exe 放到如 `C:\bin\cx.core.exe`（**注意是 cx.core.exe，不是 cx.exe**），并将
+`C:\bin` 加入 PATH。命名很关键，原因有二：PowerShell 的 `&` 只接受可执行扩展名
+（`.bin` 会报"操作不被支持"，所以必须是 `.exe`）；独特的名字让 PATHEXT 永远不会
+把裸 `cx` 解析到二进制本体 —— `cx` 会解析到 `cx init` 写出的 `cx.cmd` 包装，
+cmd 和 PowerShell 都会包装求值，而不是直接跑 exe。
 
 **2. 配 PowerShell**
 
@@ -73,7 +75,7 @@ pnpm build:windows     # 产出 dist/cx-windows-amd64.exe
 
 ```powershell
 function global:cx {
-    Invoke-Expression "$( & C:\bin\cx.bin @args )"
+    Invoke-Expression "$( & C:\bin\cx.core.exe @args )"
 }
 ```
 
@@ -90,24 +92,24 @@ function global:cx {
 
 ## Windows — cmd.exe
 
-**1. 构建**：同上，`cx.bin` 已在 PATH。
+**1. 构建**：同上，`cx.core.exe` 已在 PATH。
 
 **2. 配 cmd**
 
-`cx init` 会**自动创建** `cx.cmd` 到 cx.bin 同目录（如 `C:\bin\cx.cmd`），
+`cx init` 会**自动创建** `cx.cmd` 到 cx.core.exe 同目录（如 `C:\bin\cx.cmd`），
 已存在则不动，`cx init --force` 覆盖。内容与 `scripts/cx.cmd` 一致
-（CRLF 行尾；`%~dp0` 锁定同目录的 cx.bin）：
+（CRLF 行尾；`%~dp0` 锁定同目录的 cx.core.exe）：
 
 ```bat
 @echo off
 
 :: cx.cmd - cmd.exe wrapper for the cx directory jumper.
-:: The real binary is cx.bin next to this file; "cx" resolves here
+:: The real binary is cx.core.exe next to this file; "cx" resolves here
 :: (PATHEXT) so both "cx" (interactive) and "cx <alias>" go through the
 :: for /f capture which executes the printed cd line.
 :: NOTE: no "setlocal" - verified it breaks for /f cd execution.
 
-for /f "delims=" %%a in ('"%~dp0cx.bin" %*') do (
+for /f "delims=" %%a in ('"%~dp0cx.core.exe" %*') do (
     %%a
 )
 ```
@@ -128,9 +130,9 @@ cx list      :: 列表
 cx -d        :: 干跑
 ```
 
-> **裸 `cx` 现在在 cmd 下也能跳**：因为 exe 已改名为 `cx.bin`，`cx` 只会
+> **裸 `cx` 现在在 cmd 下也能跳**：因为 exe 已改名为 `cx.core.exe`，`cx` 只会
 > 解析到 cx.cmd 包装。若 stdout 是控制台（没有任何包装捕获，例如直接运行
-> cx.bin），cx 会在 stderr 提示 cd 行未被求值。
+> cx.core.exe），cx 会在 stderr 提示 cd 行未被求值。
 
 ---
 
@@ -140,11 +142,11 @@ cx -d        :: 干跑
 
 | 操作 | 结果 |
 |---|---|
-| `C:\bin\cx.bin init` | 生成 `C:\bin\cx.cmd`；config 已存在时报 "already exists, leaving it unchanged"；打印 PowerShell 函数（调 `c:\bin\cx.bin`） |
+| `C:\bin\cx.core.exe init` | 生成 `C:\bin\cx.cmd`；config 已存在时报 "already exists, leaving it unchanged"；打印 PowerShell 函数（调 `c:\bin\cx.core.exe`） |
 | cmd: `cx work` | 经 cx.cmd 的 for /f 捕获执行 → **真实跳转** ✅ |
 | cmd: `cx`（交互） | picker 正常渲染；选择后 cd 行由 for /f 捕获执行 ✅ |
 | PowerShell: `cx` / `cx <alias>` | 经 `$()` 捕获求值 → 跳转 ✅（需 $PROFILE 函数） |
-| 直接跑 `cx.bin`（无包装） | 打印 cd 行 + stderr 提示，不跳转 |
+| 直接跑 `cx.core.exe`（无包装） | 打印 cd 行 + stderr 提示，不跳转 |
 
 ### 已踩过的坑
 

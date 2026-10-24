@@ -31,5 +31,5 @@ func SnippetPOSIX(bin string) string { return fill(snippetPOSIX, bin) }
 func SnippetPowerShell(bin string) string { return fill(snippetPowerShell, bin) }
 
 // CmdWrapper returns the cx.cmd batch content (no placeholders; the wrapper
-// resolves its sibling cx.bin via %~dp0 at runtime).
+// resolves its sibling cx.core.exe via %~dp0 at runtime).
 func CmdWrapper() string { return cmdWrapper }

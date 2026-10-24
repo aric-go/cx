@@ -76,13 +76,16 @@ The binary builds for Windows and the core commands work as-is:
 
 ```shell
 pnpm build:windows       # dist/cx-windows-amd64.exe, or:
-go build -o cx.bin .
+go build -o cx.core.exe .
 ```
 
-Save the built exe as **`cx.bin`** (e.g. `C:\bin\cx.bin`) — not `cx.exe`.
-The name matters: `cx` then resolves via PATHEXT to the `cx.cmd` wrapper that
-`cx init` writes next to the binary, so both cmd.exe and PowerShell wrap the
-output instead of running the exe bare.
+Save the built exe as **`cx.core.exe`** (e.g. `C:\bin\cx.core.exe`) — not
+`cx.exe`. The name matters twice: `.exe` is required because PowerShell's `&`
+refuses non-executable extensions (`.bin` fails with "操作不被支持"), and the
+distinctive name keeps PATHEXT from ever resolving bare `cx` to the binary —
+`cx` then resolves to the `cx.cmd` wrapper that `cx init` writes next to the
+binary, so both cmd.exe and PowerShell wrap the output instead of running the
+exe bare.
 
 - **Config path**: `%USERPROFILE%\.config\cx\config.yml` (the `.config/cx`
   dot-directory is legal on Windows). `$HOME` is often unset on Windows, so a
@@ -92,10 +95,10 @@ output instead of running the exe bare.
   cmd.exe-style `%VAR%` is **not** supported.
 - **PowerShell**: add a function to your profile so the printed `cd` line is
   evaluated — `cx init` prints this snippet automatically on Windows (with
-  the resolved `cx.bin` path), paste it into your `$PROFILE`:
+  the resolved `cx.core.exe` path), paste it into your `$PROFILE`:
   ```powershell
   function global:cx {
-      Invoke-Expression "$( & C:\bin\cx.bin @args )"
+      Invoke-Expression "$( & C:\bin\cx.core.exe @args )"
   }
   ```
   The output is a double-quoted `cd "path"` line. The binary escapes `\`,
@@ -104,8 +107,8 @@ output instead of running the exe bare.
   evaluate correctly. This has not been verified on a real Windows machine —
   please test your own paths (especially UNC paths like `\\server\share`)
   before relying on it.
-- **cmd.exe**: with the binary saved as `cx.bin`, `cx init` writes a
-  **`cx.cmd`** wrapper next to it (`%~dp0cx.bin` inside, CRLF, no
+- **cmd.exe**: with the binary saved as `cx.core.exe`, `cx init` writes a
+  **`cx.cmd`** wrapper next to it (`%~dp0cx.core.exe` inside, CRLF, no
   `setlocal` — verified it breaks for /f cd execution). PATHEXT then resolves
   `cx` to the wrapper, so **both bare `cx` (interactive picker) and
   `cx <alias>` go through the for /f capture and actually jump**. If an old

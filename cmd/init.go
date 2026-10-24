@@ -73,8 +73,8 @@ func runInit(cmd *cobra.Command, _ []string) error {
 }
 
 // printWindowsSetup writes the cx.cmd wrapper (unless it exists) and prints
-// the setup checklist for the cx.bin layout: the binary must be named
-// cx.bin so "cx" resolves to the wrapper, and an old cx.bat must be
+// the setup checklist for the cx.core.exe layout: the binary must be named
+// cx.core.exe so "cx" resolves to the wrapper, and an old cx.bat must be
 // deleted because PATHEXT runs .BAT before .CMD.
 func printWindowsSetup(errOut io.Writer, force bool) {
 	self, err := executableForTest()
@@ -83,8 +83,8 @@ func printWindowsSetup(errOut io.Writer, force bool) {
 	if err == nil {
 		dir = filepath.Dir(self)
 	}
-	if name != "cx.bin" {
-		fmt.Fprintf(errOut, "note: rename %s to cx.bin in %s so \"cx\" resolves to the cx.cmd wrapper\n", name, dir)
+	if name != "cx.core.exe" {
+		fmt.Fprintf(errOut, "note: rename %s to cx.core.exe in %s so \"cx\" resolves to the cx.cmd wrapper\n", name, dir)
 	}
 
 	wrote, cmdPath, err := writeCmdWrapper(force)
@@ -101,7 +101,7 @@ func printWindowsSetup(errOut io.Writer, force bool) {
 			fmt.Fprintf(errOut, "warning: delete the old %s — PATHEXT runs .BAT before .CMD, so it would shadow cx.cmd\n", filepath.Join(dir, "cx.bat"))
 		}
 	}
-	fmt.Fprintf(errOut, "PowerShell: paste the function below into your $PROFILE (calls cx.bin directly)\n")
+	fmt.Fprintf(errOut, "PowerShell: paste the function below into your $PROFILE (calls cx.core.exe directly)\n")
 }
 
 // shellSnippet is the cx wrapper printed by cx init on POSIX, built from the
@@ -128,20 +128,20 @@ func quoteIfNeeded(bin string) string {
 
 // psSnippet is the PowerShell wrapper printed by cx init on Windows, built
 // from the embedded snippet template. Invoke-Expression evaluates the cd
-// line the binary prints on stdout. The real binary is cx.bin next to
+// line the binary prints on stdout. The real binary is cx.core.exe next to
 // the cx.cmd wrapper; bin is its full path so the function works regardless
 // of PATH.
 func psSnippet(bin string) string {
 	if bin == "" {
-		bin = `C:\bin\cx.bin`
+		bin = `C:\bin\cx.core.exe`
 	}
 	return assets.SnippetPowerShell(quoteIfNeeded(bin))
 }
 
 // cmdSnippet is the cx.cmd wrapper content written by cx init on Windows,
 // loaded from the embedded template. cmd has no eval, so the batch file
-// re-runs the real binary (cx.bin, a sibling of this file via %~dp0) and
-// executes each printed cd line. With the exe named cx.bin, "cx" resolves
+// re-runs the real binary (cx.core.exe, a sibling of this file via %~dp0) and
+// executes each printed cd line. With the exe named cx.core.exe, "cx" resolves
 // via PATHEXT to this wrapper, so both interactive and alias jumps work in
 // cmd. No setlocal — with it the for /f body does not execute the captured
 // cd line in some environments (verified live over SSH on Windows Server
@@ -167,10 +167,10 @@ func binaryPath() string {
 }
 
 // windowsBinaryPath resolves the real binary's full path for the PowerShell
-// snippet: os.Executable points at the running binary (cx.bin on the
-// target layout); exec.LookPath("cx.bin") is a fallback for wrapped runs.
+// snippet: os.Executable points at the running binary (cx.core.exe on the
+// target layout); exec.LookPath("cx.core.exe") is a fallback for wrapped runs.
 func windowsBinaryPath() string {
-	if p, err := exec.LookPath("cx.bin"); err == nil && p != "" {
+	if p, err := exec.LookPath("cx.core.exe"); err == nil && p != "" {
 		return p
 	}
 	if self, err := os.Executable(); err == nil {

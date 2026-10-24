@@ -760,12 +760,12 @@ func TestInitConfigFileIsNonDestructive(t *testing.T) {
 }
 
 // TestWriteCmdWrapper pins the cx.cmd write behavior: CRLF content calling
-// the sibling cx.bin via %~dp0, non-destructive without force,
+// the sibling cx.core.exe via %~dp0, non-destructive without force,
 // overwritten with force. Platform-independent: it writes to a temp
 // executable location via the injectable hook, so it runs on darwin too.
 func TestWriteCmdWrapper(t *testing.T) {
 	dir := t.TempDir()
-	exe := filepath.Join(dir, "cx.bin")
+	exe := filepath.Join(dir, "cx.core.exe")
 	if err := os.WriteFile(exe, []byte("stub"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -783,8 +783,8 @@ func TestWriteCmdWrapper(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(raw), `for /f "delims=" %%a in ('"%~dp0cx.bin" %*')`) {
-		t.Fatalf("cmd wrapper missing the sibling cx.bin for /f body:\n%s", raw)
+	if !strings.Contains(string(raw), `for /f "delims=" %%a in ('"%~dp0cx.core.exe" %*')`) {
+		t.Fatalf("cmd wrapper missing the sibling cx.core.exe for /f body:\n%s", raw)
 	}
 	if !strings.Contains(string(raw), "\r\n") {
 		t.Fatalf("cmd wrapper must use CRLF line endings")
@@ -991,10 +991,10 @@ func TestInitSnippetPrintedOnStderr(t *testing.T) {
 
 // TestShellSnippetForPlatform pins both platform snippet forms: the bare
 // POSIX cx() function, and on Windows the PowerShell function calling the
-// real binary (cx.bin).
+// real binary (cx.core.exe).
 func TestShellSnippetForPlatform(t *testing.T) {
 	const posixBin = "/usr/local/bin/cx"
-	const winBin = `C:\bin\cx.bin`
+	const winBin = `C:\bin\cx.core.exe`
 
 	posix, posixHint := shellSnippetFor("darwin", posixBin)
 	if !strings.Contains(posix, "cx() {") || !strings.Contains(posix, `gopath_bin="`+posixBin+`"`) {
@@ -1025,8 +1025,8 @@ func TestShellSnippetForPlatform(t *testing.T) {
 
 	// Empty bin degrades to the documented layout path.
 	fallback, _ := shellSnippetFor("windows", "")
-	if !strings.Contains(fallback, "cx.bin") {
-		t.Fatalf("empty bin should fall back to cx.bin:\n%s", fallback)
+	if !strings.Contains(fallback, "cx.core.exe") {
+		t.Fatalf("empty bin should fall back to cx.core.exe:\n%s", fallback)
 	}
 	posixFallback, _ := shellSnippetFor("linux", "")
 	if !strings.Contains(posixFallback, `gopath_bin="cx"`) {
