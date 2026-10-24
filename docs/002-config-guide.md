@@ -131,3 +131,31 @@ cx -d        :: 干跑
 > **裸 `cx` 现在在 cmd 下也能跳**：因为 exe 已改名为 `cx.bin`，`cx` 只会
 > 解析到 cx.cmd 包装。若 stdout 是控制台（没有任何包装捕获，例如直接运行
 > cx.bin），cx 会在 stderr 提示 cd 行未被求值。
+
+---
+
+## 实测记录（elpw1，Windows Server 2025）
+
+以下为真实机器验证过的行为，供排查参考：
+
+| 操作 | 结果 |
+|---|---|
+| `C:\bin\cx.bin init` | 生成 `C:\bin\cx.cmd`；config 已存在时报 "already exists, leaving it unchanged"；打印 PowerShell 函数（调 `c:\bin\cx.bin`） |
+| cmd: `cx work` | 经 cx.cmd 的 for /f 捕获执行 → **真实跳转** ✅ |
+| cmd: `cx`（交互） | picker 正常渲染；选择后 cd 行由 for /f 捕获执行 ✅ |
+| PowerShell: `cx` / `cx <alias>` | 经 `$()` 捕获求值 → 跳转 ✅（需 $PROFILE 函数） |
+| 直接跑 `cx.bin`（无包装） | 打印 cd 行 + stderr 提示，不跳转 |
+
+### 已踩过的坑
+
+1. **`setlocal` 会破坏 for /f**：cx.cmd 里若加 `setlocal`（含
+   `enabledelayedexpansion`），for /f 循环体不会执行捕获到的 cd 行——
+   逐字节对比测试确认，原因未深究，保持无 setlocal。
+2. **PATHEXT 顺序是 .COM;.EXE;.BAT;.CMD**：二进制绝不能叫 `cx.exe`（会
+   遮蔽 cx.cmd）；旧版生成的 `cx.bat` 也必须删（优先于 .CMD）。
+   `cx init` 会检测这两种残留并警告。
+3. **for /f 会重定向内层命令的 stdout/stdin**：这就是为什么必须有包装
+   文件求值 cd 行，而 exe 单独跑永远无法跳转。
+4. **PowerShell 转义差异**：cx 按 POSIX 规则转义 `\` `"` `$` 反引号；
+   PowerShell 的转义符是反引号，含这两类字符的路径可能出错（实测
+   双反斜杠路径在 PS/cmd 下都能正确折叠，常规路径无碍）。
