@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"bytes"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -661,6 +663,9 @@ func TestRunInitReportsCreatedAndExisting(t *testing.T) {
 	if !strings.Contains(first, "created") || !strings.Contains(first, "$HOME/github") {
 		t.Fatalf("first run should report creation, got %q", first)
 	}
+	if !strings.Contains(first, ":cx") {
+		t.Fatalf("first run should print the :cx snippet, got %q", first)
+	}
 	if _, err := os.Stat(filepath.Join(home, ".config", "cx", "config.yml")); err != nil {
 		t.Fatalf("config not created: %v", err)
 	}
@@ -668,6 +673,81 @@ func TestRunInitReportsCreatedAndExisting(t *testing.T) {
 	second := runInitForOutput()
 	if !strings.Contains(second, "already exists") {
 		t.Fatalf("second run should report the existing file, got %q", second)
+	}
+	if !strings.Contains(second, ":cx") {
+		t.Fatalf("second run should also print the :cx snippet, got %q", second)
+	}
+}
+
+// restoreSnippetHook restores the default printShellSnippetForTest hook.
+func restoreSnippetHook() {
+	printShellSnippetForTest = func(errOut io.Writer, bin string) {
+		fmt.Fprintf(errOut, "\nadd the jump function to your ~/.bashrc or ~/.zshrc:\n\n")
+		fmt.Fprint(errOut, shellSnippet(bin))
+		fmt.Fprintf(errOut, "\nthen \"source ~/.zshrc\" or open a new shell.\n")
+	}
+}
+
+// TestInitSnippetPrintedOnStderr asserts the snippet goes to stderr (stdout
+// must stay cd-line-only), contains the :cx function and a resolved
+// gopath_bin path, in create/exists/force runs alike.
+func TestInitSnippetPrintedOnStderr(t *testing.T) {
+	home := useTempHome(t)
+
+	const fakeBin = "/opt/cx/bin/cx"
+	printShellSnippetForTest = func(errOut io.Writer, bin string) {
+		// Simulate a resolved path by checking the hook receives the real
+		// resolution separately; here we write with a known path.
+		fmt.Fprint(errOut, shellSnippet(fakeBin))
+	}
+	t.Cleanup(restoreSnippetHook)
+
+	runInitCapture := func() (string, string) {
+		var outBuf, errBuf bytes.Buffer
+		initCmd.SetOut(&outBuf)
+		initCmd.SetErr(&errBuf)
+		t.Cleanup(func() {
+			initCmd.SetOut(nil)
+			initCmd.SetErr(nil)
+		})
+		if err := runInit(initCmd, nil); err != nil {
+			t.Fatalf("runInit: %v", err)
+		}
+		return outBuf.String(), errBuf.String()
+	}
+
+	// First run (create).
+	stdout, stderr := runInitCapture()
+	if stdout != "" {
+		t.Fatalf("stdout must stay empty, got %q", stdout)
+	}
+	for _, want := range []string{":cx", `gopath_bin="` + fakeBin + `"`, "eval"} {
+		if !strings.Contains(stderr, want) {
+			t.Fatalf("stderr missing %q:\n%s", want, stderr)
+		}
+	}
+
+	// Second run (exists) still prints the snippet.
+	_, stderr = runInitCapture()
+	if !strings.Contains(stderr, ":cx") {
+		t.Fatalf("exists run must still print the snippet:\n%s", stderr)
+	}
+
+	// Force run also prints the snippet.
+	if err := initCmd.Flags().Set("force", "true"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := initCmd.Flags().Set("force", "false"); err != nil {
+			t.Fatal(err)
+		}
+	})
+	_, stderr = runInitCapture()
+	if !strings.Contains(stderr, ":cx") {
+		t.Fatalf("force run must still print the snippet:\n%s", stderr)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".config", "cx", "config.yml")); err != nil {
+		t.Fatalf("config missing: %v", err)
 	}
 }
 

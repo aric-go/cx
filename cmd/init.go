@@ -2,6 +2,10 @@ package cmd
 
 import (
 	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"strings"
 
 	"github.com/spf13/cobra"
 )
@@ -46,11 +50,53 @@ func runInit(cmd *cobra.Command, _ []string) error {
 	if !created {
 		fmt.Fprintf(errOut, "%s already exists, leaving it unchanged\n", path)
 		fmt.Fprintf(errOut, "edit it by hand, or run \"cx init --force\" to overwrite it with the example\n")
-		return nil
+	} else {
+		fmt.Fprintf(errOut, "created %s with an example entry:\n", path)
+		fmt.Fprintf(errOut, "  github -> %s\n", defaultConfigEntry)
+		fmt.Fprintf(errOut, "edit the file by hand to add or change entries\n")
 	}
 
-	fmt.Fprintf(errOut, "created %s with an example entry:\n", path)
-	fmt.Fprintf(errOut, "  github -> %s\n", defaultConfigEntry)
-	fmt.Fprintf(errOut, "edit the file by hand to add or change entries\n")
+	printShellSnippet(errOut)
 	return nil
+}
+
+// shellSnippet is the :cx wrapper printed by cx init. It evals the cd line
+// the binary prints on stdout; a child process cannot change the parent
+// shell's directory, so the function does the actual cd.
+func shellSnippet(bin string) string {
+	return fmt.Sprintf(`# cx directory-alias jump
+gopath_bin=%q
+function :cx() {
+    eval "$( "$gopath_bin" "$@" )"
+}
+`, bin)
+}
+
+// binaryPath resolves the cx binary path for the shell snippet: `which cx`
+// first, falling back to the running executable's path.
+func binaryPath() string {
+	if out, err := exec.Command("which", "cx").Output(); err == nil {
+		p := strings.TrimSpace(string(out))
+		if p != "" {
+			return p
+		}
+	}
+	if self, err := os.Executable(); err == nil {
+		return self
+	}
+	return "cx"
+}
+
+// printShellSnippetForTest lets tests inject the binary path instead of
+// resolving it via `which cx` / os.Executable.
+var printShellSnippetForTest = func(errOut io.Writer, bin string) {
+	fmt.Fprintf(errOut, "\nadd the jump function to your ~/.bashrc or ~/.zshrc:\n\n")
+	fmt.Fprint(errOut, shellSnippet(bin))
+	fmt.Fprintf(errOut, "\nthen \"source ~/.zshrc\" or open a new shell.\n")
+}
+
+// printShellSnippet writes the :cx wrapper to errOut (stdout must stay
+// cd-line-only) with a short paste hint. Printed on every init run.
+func printShellSnippet(errOut io.Writer) {
+	printShellSnippetForTest(errOut, binaryPath())
 }

@@ -27,13 +27,17 @@ Create the config file with one example entry:
 cx init
 # created /Users/me/.config/cx/config.yml with an example entry:
 #   github -> $HOME/github
+# it also prints the :cx shell snippet below, ready to paste
 # edit the file by hand to add or change entries
+# cx init --force overwrites the config with the example entry
 ```
 
 `cx init` is non-destructive: if the config already exists it reports that and
 changes nothing. `cx init --force` recreates it with the example entry
 (`github -> $HOME/github`), replacing whatever was there. It does not touch
-your shell rc files.
+your shell rc files. Every `cx init` run (create, exists or `--force`) also
+prints the `:cx` wrapper snippet below to stderr, with `gopath_bin` resolved
+via `which cx` (falling back to the running executable's path).
 
 Add the jump function to `~/.bashrc` or `~/.zshrc` manually:
 
