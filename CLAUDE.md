@@ -61,8 +61,9 @@ go mod verify
   - `root.go` - Root command: bare `cx` runs the interactive jump (`-d/--dry-run`,
     `-e/--exists`); routes cobra output to stderr so stdout carries only cd lines
   - `init.go` - `cx init`: creates the config file with an example entry
+    (`--force` overwrites an existing file)
   - `list.go` - `cx list`: sorted NAME/DIRECTORY table (printed to stderr)
-  - `paths.go` - Config layer: `$HOME/.config/cx/config.yml`, `dirs:` list of
+  - `paths.go` - Config layer: `$HOME/.config/cx/config.yml`, `paths:` list of
     `{name, path}`, path expansion (`$VAR`, `${VAR}`, leading `~`)
 - `internal/picker/` - survey.Select prompt (vim keys, fuzzy filter) returning
   the selected index
@@ -77,14 +78,17 @@ go mod verify
 **Build System**: Uses NPM scripts as a task runner for Go commands with cross-compilation support
 
 **Configuration System**:
-- Aliases live in `$HOME/.config/cx/config.yml` under a `dirs:` list
-- Read with a per-call `viper.New()` + `UnmarshalKey("dirs", ...)`
+- Aliases live in `$HOME/.config/cx/config.yml` under a `paths:` list
+- Read with a per-call `viper.New()` + `UnmarshalKey("paths", ...)`; old
+  `dirs:`-keyed files simply read as empty (no backward compatibility)
+- Written with yaml.v3 and `SetIndent(2)` for the 2-space list layout
 - No bundled strings/assets; nothing is loaded at startup
 - Paths are stored literally and expanded only when used
 
 **Command Structure**:
 - Root command defined in `cmd/root.go` (version "1.0.0", completion command disabled)
-- `cx init` writes an example entry only when the config file is absent
+- `cx init` writes an example entry only when the config file is absent;
+  `cx init --force` overwrites the file with the example entry
 
 ### Adding New Commands
 1. Create new command files in `cmd/` directory using Cobra CLI:
@@ -96,6 +100,6 @@ go mod verify
    stderr unless it is the `cd` line destined for the wrapper's `eval`
 
 ### Configuration
-- Config file: `$HOME/.config/cx/config.yml` (YAML, `dirs:` list)
+- Config file: `$HOME/.config/cx/config.yml` (YAML, `paths:` list)
 - Created by `cx init` with `github -> $HOME/github`; edited by hand afterwards
 - `$VAR`/`${VAR}` and a leading `~` are expanded when an entry is used

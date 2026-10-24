@@ -31,7 +31,9 @@ cx init
 ```
 
 `cx init` is non-destructive: if the config already exists it reports that and
-changes nothing. It does not touch your shell rc files.
+changes nothing. `cx init --force` recreates it with the example entry
+(`github -> $HOME/github`), replacing whatever was there. It does not touch
+your shell rc files.
 
 Add the jump function to `~/.bashrc` or `~/.zshrc` manually:
 
@@ -97,6 +99,7 @@ cx                    # interactive picker; prints cd "path" on stdout
 :cx -e                # fail if the chosen directory no longer exists
 cx list               # sorted NAME -> DIRECTORY table (paths expanded)
 cx init               # create the config with an example entry
+cx init --force       # overwrite the config with the example entry
 cx --version          # print the version
 ```
 
@@ -104,7 +107,7 @@ cx --version          # print the version
 | --- | --- | --- |
 | `cx` | `[-d] [-e]` | Interactive picker; prints the `cd` line for the selection |
 | `cx list` | none | Print entries sorted by name, with paths expanded (to stderr) |
-| `cx init` | none | Create the config file with one example entry if absent |
+| `cx init` | `[-f]` | Create the config file with one example entry if absent; `--force` overwrites it |
 
 Flags (root command only):
 
@@ -122,7 +125,7 @@ path on stdout would be executed as a command. Prompts, errors, `cx list` and
 `$HOME/.config/cx/config.yml`:
 
 ```yaml
-dirs:
+paths:
   - name: backup
     path: ~/github/macos-backup
   - name: katana-web

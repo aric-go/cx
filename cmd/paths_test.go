@@ -59,14 +59,14 @@ func TestSaveLoadDirsRoundTrip(t *testing.T) {
 	}
 	writeDirs(t, in)
 
-	// File lives at $HOME/.config/cx/config.yml and contains only the dirs list.
+	// File lives at $HOME/.config/cx/config.yml and contains only the paths list.
 	configPath := filepath.Join(home, ".config", "cx", "config.yml")
 	raw, err := os.ReadFile(configPath)
 	if err != nil {
 		t.Fatalf("config file not created: %v", err)
 	}
-	if !strings.Contains(string(raw), "dirs:") {
-		t.Fatalf("expected dirs key, got:\n%s", raw)
+	if !strings.Contains(string(raw), "paths:") {
+		t.Fatalf("expected paths key, got:\n%s", raw)
 	}
 	if strings.Contains(string(raw), "name: cx") {
 		t.Fatalf("unexpected top-level name key:\n%s", raw)
@@ -84,7 +84,7 @@ func TestSaveLoadDirsRoundTrip(t *testing.T) {
 func TestLoadDirsFromExistingConfig(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yml")
 	content := `name: cx
-dirs:
+paths:
   - name: backup
     path: ~/github/macos-backup
   - name: katana-web
@@ -116,7 +116,7 @@ func TestSaveDirsToReplacesWholeFile(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(configPath), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	old := "name: cx\ndirs:\n  - name: old\n    path: /old\n"
+	old := "name: cx\npaths:\n  - name: old\n    path: /old\n"
 	if err := os.WriteFile(configPath, []byte(old), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func TestSaveDirsToReplacesWholeFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	if strings.Contains(string(raw), "name: cx") || strings.Contains(string(raw), "/old") {
-		t.Fatalf("expected only new dirs content, got:\n%s", raw)
+		t.Fatalf("expected only new paths content, got:\n%s", raw)
 	}
 	dirs, err := LoadDirs()
 	if err != nil {
@@ -524,7 +524,7 @@ func TestExpandHome(t *testing.T) {
 func TestInitConfigFileCreatesExample(t *testing.T) {
 	home := useTempHome(t)
 
-	created, path, err := InitConfigFile()
+	created, path, err := InitConfigFile(false)
 	if err != nil {
 		t.Fatalf("InitConfigFile: %v", err)
 	}
@@ -571,7 +571,7 @@ func TestInitConfigFileIsNonDestructive(t *testing.T) {
 	configPath := filepath.Join(home, ".config", "cx", "config.yml")
 	writeDirs(t, []DirEntry{{Name: "mine", Path: "/mine"}})
 
-	created, path, err := InitConfigFile()
+	created, path, err := InitConfigFile(false)
 	if err != nil {
 		t.Fatalf("InitConfigFile: %v", err)
 	}
@@ -588,6 +588,55 @@ func TestInitConfigFileIsNonDestructive(t *testing.T) {
 	}
 	if !reflect.DeepEqual(dirs, []DirEntry{{Name: "mine", Path: "/mine"}}) {
 		t.Fatalf("existing config was modified: %#v", dirs)
+	}
+}
+
+func TestInitConfigFileForceOverwrites(t *testing.T) {
+	home := useTempHome(t)
+	configPath := filepath.Join(home, ".config", "cx", "config.yml")
+	writeDirs(t, []DirEntry{
+		{Name: "mine", Path: "/mine"},
+		{Name: "other", Path: "/other"},
+	})
+
+	created, path, err := InitConfigFile(true)
+	if err != nil {
+		t.Fatalf("InitConfigFile(force): %v", err)
+	}
+	if !created {
+		t.Fatal("force must recreate the file")
+	}
+	if path != configPath {
+		t.Fatalf("path = %q", path)
+	}
+
+	dirs, err := LoadDirs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(dirs, []DirEntry{{Name: "github", Path: "$HOME/github"}}) {
+		t.Fatalf("force should leave only the example entry, got %#v", dirs)
+	}
+}
+
+// TestSaveDirsToTwoSpaceIndent pins the config file format: the paths key and
+// 2-space indented entries (yaml.v3 default list style: "- name:" at 2-space
+// indent under the key).
+func TestSaveDirsToTwoSpaceIndent(t *testing.T) {
+	useTempHome(t)
+	writeDirs(t, []DirEntry{{Name: "github", Path: "$HOME/github"}})
+
+	path, err := ConfigPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "paths:\n  - name: github\n    path: $HOME/github\n"
+	if string(raw) != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", raw, want)
 	}
 }
 

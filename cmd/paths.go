@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -10,10 +11,11 @@ import (
 	"strings"
 
 	"github.com/spf13/viper"
+	"gopkg.in/yaml.v3"
 )
 
-// dirsKey is the top-level yaml key holding the directory entries.
-const dirsKey = "dirs"
+// pathsKey is the top-level yaml key holding the directory entries.
+const pathsKey = "paths"
 
 // DirEntry is one name -> directory mapping in the config file.
 type DirEntry struct {
@@ -53,24 +55,36 @@ func loadDirsFrom(path string) ([]DirEntry, error) {
 	}
 
 	var dirs []DirEntry
-	if err := v.UnmarshalKey(dirsKey, &dirs); err != nil {
+	if err := v.UnmarshalKey(pathsKey, &dirs); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", path, err)
 	}
 	return dirs, nil
 }
 
-// saveDirsTo writes the directory entries to path.
-// The file is rewritten with only the dirs list; other top-level keys are
+// saveDirsTo writes the directory entries to path with 2-space YAML indent.
+// The file is rewritten with only the paths list; other top-level keys are
 // not carried over.
 func saveDirsTo(path string, dirs []DirEntry) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("create config directory: %w", err)
 	}
 
-	v := viper.New()
-	v.SetConfigType("yaml")
-	v.Set(dirsKey, dirs)
-	if err := v.WriteConfigAs(path); err != nil {
+	// Marshal the wrapped document through an encoder with SetIndent(2):
+	// plain yaml.Marshal indents list items 4 spaces under a key, while the
+	// user wants the conventional 2-space "- name:" layout.
+	doc := struct {
+		Paths []DirEntry `yaml:"paths"`
+	}{Paths: dirs}
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode(doc); err != nil {
+		return fmt.Errorf("marshal %s: %w", path, err)
+	}
+	if err := enc.Close(); err != nil {
+		return fmt.Errorf("marshal %s: %w", path, err)
+	}
+	if err := os.WriteFile(path, buf.Bytes(), 0o600); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil
@@ -192,17 +206,20 @@ func validateDir(dir string) error {
 const defaultConfigEntry = "$HOME/github"
 
 // InitConfigFile creates $HOME/.config/cx/config.yml with one example entry
-// when it does not exist yet, and reports whether it created the file.
-// An existing config is never modified.
-func InitConfigFile() (created bool, path string, err error) {
+// when it does not exist yet, and reports whether it created the file. With
+// force the file is recreated with the example entry, replacing whatever was
+// there. Without force an existing config is never modified.
+func InitConfigFile(force bool) (created bool, path string, err error) {
 	path, err = ConfigPath()
 	if err != nil {
 		return false, "", err
 	}
-	if _, err := os.Stat(path); err == nil {
-		return false, path, nil
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return false, path, fmt.Errorf("stat %s: %w", path, err)
+	if !force {
+		if _, err := os.Stat(path); err == nil {
+			return false, path, nil
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return false, path, fmt.Errorf("stat %s: %w", path, err)
+		}
 	}
 
 	example := DirEntry{Name: "github", Path: defaultConfigEntry}

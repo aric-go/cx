@@ -11,9 +11,12 @@ var initCmd = &cobra.Command{
 	Short: "Create $HOME/.config/cx/config.yml with an example entry",
 	Long: `Create $HOME/.config/cx/config.yml if it does not exist yet.
 
+With --force the file is overwritten with the example entry, replacing
+whatever was there.
+
 The new file contains one example entry:
 
-  dirs:
+  paths:
     - name: github
       path: $HOME/github
 
@@ -25,11 +28,16 @@ entry is used.`,
 }
 
 func init() {
+	initCmd.Flags().BoolP("force", "f", false, "overwrite the config file with the example entry")
 	rootCmd.AddCommand(initCmd)
 }
 
 func runInit(cmd *cobra.Command, _ []string) error {
-	created, path, err := InitConfigFile()
+	force, err := cmd.Flags().GetBool("force")
+	if err != nil {
+		return err
+	}
+	created, path, err := InitConfigFile(force)
 	if err != nil {
 		return err
 	}
@@ -37,7 +45,7 @@ func runInit(cmd *cobra.Command, _ []string) error {
 	errOut := cmd.ErrOrStderr()
 	if !created {
 		fmt.Fprintf(errOut, "%s already exists, leaving it unchanged\n", path)
-		fmt.Fprintf(errOut, "edit it by hand to add or change entries\n")
+		fmt.Fprintf(errOut, "edit it by hand, or run \"cx init --force\" to overwrite it with the example\n")
 		return nil
 	}
 
