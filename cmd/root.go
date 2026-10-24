@@ -3,14 +3,19 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
-	"cx/internal/config"
 	"cx/internal/picker"
 
 	"github.com/spf13/cobra"
 )
+
+// cdOut receives the cd line produced by a successful jump. The :cx wrapper
+// evals stdout, so this is the only thing cx ever writes there: help, version,
+// prompts, --dry-run output and errors all go to stderr (see Execute).
+var cdOut io.Writer = os.Stdout
 
 // rootCmd represents the base command when called without any subcommands.
 // Running bare `cx` opens the interactive directory picker and prints the
@@ -37,13 +42,12 @@ to filter the configured directories and jump to one.`,
 }
 
 func init() {
-	config.InitConfig()
-	rootCmd.Flags().BoolP("version", "v", false, "show version")
+	// cobra adds -v/--version automatically because Version is set.
 	rootCmd.Flags().BoolP("dry-run", "d", false, "print the chosen path to stderr instead of a cd command")
 	rootCmd.Flags().BoolP("exists", "e", false, "verify the chosen directory exists before printing")
 }
 
-// runJump is the interactive entry point: pick a name, then print its cd line.
+// runJump is the interactive entry point: pick an entry, then print its cd line.
 func runJump(cmd *cobra.Command) error {
 	dryRun, err := cmd.Flags().GetBool("dry-run")
 	if err != nil {
@@ -59,7 +63,7 @@ func runJump(cmd *cobra.Command) error {
 		return err
 	}
 
-	name, err := selectName(dirs)
+	entry, err := selectEntry(dirs)
 	if err != nil {
 		// Ctrl-C / ESC in the picker: exit quietly with no output.
 		if errors.Is(err, picker.ErrAborted) {
@@ -68,22 +72,18 @@ func runJump(cmd *cobra.Command) error {
 		return err
 	}
 
-	raw, ok := findDir(dirs, name)
-	if !ok {
-		return fmt.Errorf("unknown name %q", name)
-	}
-	dir, err := normalizeDir(raw)
+	dir, err := normalizeDir(entry.Path)
 	if err != nil {
-		return fmt.Errorf("name %q: %w", name, err)
+		return fmt.Errorf("name %q: %w", entry.Name, err)
 	}
 
 	if checkExists {
 		info, err := os.Stat(dir)
 		if err != nil {
-			return fmt.Errorf("name %q: %s does not exist", name, dir)
+			return fmt.Errorf("name %q: %s does not exist", entry.Name, dir)
 		}
 		if !info.IsDir() {
-			return fmt.Errorf("name %q: %s is not a directory", name, dir)
+			return fmt.Errorf("name %q: %s is not a directory", entry.Name, dir)
 		}
 	}
 
@@ -94,22 +94,49 @@ func runJump(cmd *cobra.Command) error {
 		return nil
 	}
 
-	fmt.Fprintln(cmd.OutOrStdout(), formatCdLine(dir))
+	fmt.Fprintln(cdOut, formatCdLine(dir))
 	return nil
 }
 
 // selectDir is a variable so tests can bypass the interactive prompt.
+// It returns the selected index, which keeps duplicate names unambiguous.
 var selectDir = picker.SelectDir
 
-// selectName picks a directory through the survey-based fuzzy list.
+// selectEntry picks an entry through the survey-based fuzzy list.
 // survey renders prompts on stderr, so stdout stays pure cd output.
-func selectName(dirs []DirEntry) (string, error) {
+func selectEntry(dirs []DirEntry) (DirEntry, error) {
 	sorted := sortedDirs(dirs)
-	names := make([]string, 0, len(sorted))
-	for _, dir := range sorted {
-		names = append(names, dir.Name)
+	labels := optionLabels(sorted)
+
+	index, err := selectDir(labels)
+	if err != nil {
+		return DirEntry{}, err
 	}
-	return selectDir(names)
+	// The index refers to the sorted option list the picker was given, so
+	// duplicate names resolve to the exact entry the user highlighted.
+	if index < 0 || index >= len(sorted) {
+		return DirEntry{}, errors.New("selected index is out of range")
+	}
+	return sorted[index], nil
+}
+
+// optionLabels renders one label per entry. Duplicate names get the path
+// appended so the user can tell the entries apart; unique names stay bare.
+func optionLabels(dirs []DirEntry) []string {
+	counts := make(map[string]int, len(dirs))
+	for _, dir := range dirs {
+		counts[dir.Name]++
+	}
+
+	labels := make([]string, 0, len(dirs))
+	for _, dir := range dirs {
+		if counts[dir.Name] > 1 {
+			labels = append(labels, dir.Name+"  ("+dir.Path+")")
+			continue
+		}
+		labels = append(labels, dir.Name)
+	}
+	return labels
 }
 
 // shellQuoteReplacer escapes characters that are special inside double quotes.
@@ -118,10 +145,14 @@ var shellQuoteReplacer = strings.NewReplacer(
 	`"`, `\"`,
 	`$`, `\$`,
 	"`", "\\`",
+	"\n", " ",
+	"\r", " ",
 )
 
 // formatCdLine renders a cd command with double quotes so paths containing
-// spaces work. Shell-special characters are escaped for eval.
+// spaces work. Shell-special characters are escaped for eval. Newlines cannot
+// survive a single command line, so they are replaced with spaces here as a
+// defensive measure; normalizeDir already rejects them.
 func formatCdLine(dir string) string {
 	return `cd "` + shellQuoteReplacer.Replace(dir) + `"`
 }
@@ -129,6 +160,9 @@ func formatCdLine(dir string) string {
 // Execute adds all child commands to the root command and sets flags appropriately.
 // This is called by main.main(). It only needs to happen once to the rootCmd.
 func Execute() {
+	// cobra writes help, version and usage to this writer; stderr keeps the
+	// :cx wrapper's eval limited to the cd lines on stdout.
+	rootCmd.SetOut(os.Stderr)
 	err := rootCmd.Execute()
 	if err != nil {
 		os.Exit(1)

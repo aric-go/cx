@@ -7,6 +7,10 @@ picker (survey.Select, vim keys), and the `:cx` shell function evals the
 `cd "path"` line it prints — a child process cannot change its parent shell's
 directory, so the shell function does the actual `cd`.
 
+`cx` writes **only** `cd "..."` lines to stdout. Help, version, prompts,
+`cx list`, `--dry-run` output and errors all go to stderr, so the wrapper can
+eval stdout unconditionally.
+
 ## Build & install
 
 ```shell
@@ -35,7 +39,7 @@ Add the jump function to `~/.bashrc` or `~/.zshrc` manually:
 # cx directory-alias jump
 gopath_bin="/usr/local/bin/cx"
 function :cx() {
-    eval $( "$gopath_bin" "$@" )
+    eval "$( "$gopath_bin" "$@" )"
 }
 ```
 
@@ -45,6 +49,13 @@ snippet is in `scripts/gopath.sh` if you prefer to source a file.
 
 The function is named `:cx`, so the binary itself is never shadowed: `cx`,
 `cx init` and `cx list` keep working normally.
+
+The command substitution is quoted (`eval "$( ... )"`) so paths containing
+repeated spaces or tabs survive word splitting.
+
+**Exit status caveat:** `:cx` returns the status of `eval`, not of the binary,
+so a failed jump (for example `:cx -e` on a moved directory) still exits 0 in
+an interactive shell. Run `cx -e` directly when you need the exit code.
 
 ## Usage
 
@@ -61,7 +72,7 @@ cx --version          # print the version
 | Command | Arguments | Description |
 | --- | --- | --- |
 | `cx` | `[-d] [-e]` | Interactive picker; prints the `cd` line for the selection |
-| `cx list` | none | Print entries sorted by name, with paths expanded |
+| `cx list` | none | Print entries sorted by name, with paths expanded (to stderr) |
 | `cx init` | none | Create the config file with one example entry if absent |
 
 Flags (root command only):
@@ -72,8 +83,8 @@ Flags (root command only):
 | `--exists` | `-e` | Fail unless the chosen directory exists and is a directory |
 
 `--dry-run` writes to stderr on purpose: the wrapper evals stdout, so a bare
-path on stdout would be executed as a command. Prompts, errors and `--dry-run`
-output go to stderr; stdout only ever contains a `cd "..."` line.
+path on stdout would be executed as a command. Prompts, errors, `cx list` and
+`--dry-run` output go to stderr; stdout only ever contains a `cd "..."` line.
 
 ## Config
 
@@ -96,7 +107,16 @@ Paths are stored literally and expanded when used (by `cx` and `cx list`):
 - A leading `~` expands to your home directory.
 
 Expansion happens at use time because the `cd` command is double-quoted, which
-prevents the shell from expanding anything. Relative paths are not resolved.
+prevents the shell from expanding anything.
+
+Relative paths are resolved against the process's current working directory at
+the moment `cx` runs (so `:cx` resolves them relative to the directory you call
+it from, not the config file). `~user` (another user's home) is **not**
+expanded — only a bare leading `~` is. Newlines in a path are rejected because
+they cannot survive a single command line.
+
+Duplicate names are allowed: the picker shows `name  (path)` for each entry and
+the selected index decides which entry is used.
 
 The file is managed by hand after `cx init`; saving never happens implicitly.
 
@@ -120,6 +140,6 @@ Layout:
 - `main.go` / `cmd/root.go` — entry point and the interactive jump flow
 - `cmd/init.go` — creates the config file with an example entry
 - `cmd/list.go` — sorted listing
-- `cmd/paths.go` — config load/save and path expansion
+- `cmd/paths.go` — config load and path expansion
 - `internal/picker/picker.go` — survey.Select prompt
 - `scripts/gopath.sh` — optional shell snippet

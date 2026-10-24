@@ -24,10 +24,12 @@ func runList(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 
-	out := cmd.OutOrStdout()
+	// list output is informational and never eval'd, so it goes to stderr to
+	// keep stdout reserved for cd lines.
+	out := cmd.ErrOrStderr()
 	if len(dirs) == 0 {
 		configPath, _ := ConfigPath()
-		fmt.Fprintf(cmd.ErrOrStderr(), "no directories configured in %s, run \"cx init\" first\n", configPath)
+		fmt.Fprintf(out, "no directories configured in %s, run \"cx init\" first\n", configPath)
 		return nil
 	}
 

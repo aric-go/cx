@@ -59,17 +59,9 @@ func loadDirsFrom(path string) ([]DirEntry, error) {
 	return dirs, nil
 }
 
-// SaveDirs writes the directory entries to $HOME/.config/cx/config.yml.
+// saveDirsTo writes the directory entries to path.
 // The file is rewritten with only the dirs list; other top-level keys are
 // not carried over.
-func SaveDirs(dirs []DirEntry) error {
-	path, err := ConfigPath()
-	if err != nil {
-		return err
-	}
-	return saveDirsTo(path, dirs)
-}
-
 func saveDirsTo(path string, dirs []DirEntry) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("create config directory: %w", err)
@@ -84,21 +76,13 @@ func saveDirsTo(path string, dirs []DirEntry) error {
 	return nil
 }
 
-// findDir returns the stored path for name using exact name matching.
-func findDir(dirs []DirEntry, name string) (string, bool) {
-	for _, dir := range dirs {
-		if dir.Name == name {
-			return dir.Path, true
-		}
-	}
-	return "", false
-}
-
-// sortedDirs returns a copy of dirs sorted by name.
+// sortedDirs returns a copy of dirs sorted by name. The sort is stable so
+// duplicate names keep their config-file order, which keeps the picker's
+// index-to-entry mapping deterministic.
 func sortedDirs(dirs []DirEntry) []DirEntry {
 	out := make([]DirEntry, len(dirs))
 	copy(out, dirs)
-	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
 }
 
@@ -113,6 +97,10 @@ func normalizeDir(dir string) (string, error) {
 	dir = strings.TrimSpace(dir)
 	if dir == "" {
 		return "", errors.New("empty directory")
+	}
+	// A newline would split the cd line the wrapper evals.
+	if strings.ContainsAny(dir, "\n\r") {
+		return "", errors.New("directory must not contain newlines")
 	}
 	dir = os.ExpandEnv(dir)
 	if dir == "~" || strings.HasPrefix(dir, "~/") {

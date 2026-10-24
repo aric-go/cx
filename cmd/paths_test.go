@@ -11,6 +11,18 @@ import (
 	"cx/internal/picker"
 )
 
+// writeDirs writes entries to the temp HOME's config file.
+func writeDirs(t *testing.T, dirs []DirEntry) {
+	t.Helper()
+	path, err := ConfigPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := saveDirsTo(path, dirs); err != nil {
+		t.Fatalf("saveDirsTo: %v", err)
+	}
+}
+
 // useTempHome points HOME at an isolated temp dir so tests never touch the
 // real $HOME/.config/cx/config.yml or shell rc files.
 func useTempHome(t *testing.T) string {
@@ -38,9 +50,7 @@ func TestSaveLoadDirsRoundTrip(t *testing.T) {
 		{Name: "backup", Path: "/Users/me/github/macos-backup"},
 		{Name: "katana-web", Path: "/Users/me/work-pearus/katana-web"},
 	}
-	if err := SaveDirs(in); err != nil {
-		t.Fatalf("SaveDirs: %v", err)
-	}
+	writeDirs(t, in)
 
 	// File lives at $HOME/.config/cx/config.yml and contains only the dirs list.
 	configPath := filepath.Join(home, ".config", "cx", "config.yml")
@@ -93,7 +103,7 @@ dirs:
 	}
 }
 
-func TestSaveDirsReplacesWholeFile(t *testing.T) {
+func TestSaveDirsToReplacesWholeFile(t *testing.T) {
 	home := useTempHome(t)
 	configPath := filepath.Join(home, ".config", "cx", "config.yml")
 	if err := os.MkdirAll(filepath.Dir(configPath), 0o755); err != nil {
@@ -104,9 +114,7 @@ func TestSaveDirsReplacesWholeFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := SaveDirs([]DirEntry{{Name: "new", Path: "/new"}}); err != nil {
-		t.Fatalf("SaveDirs: %v", err)
-	}
+	writeDirs(t, []DirEntry{{Name: "new", Path: "/new"}})
 	raw, err := os.ReadFile(configPath)
 	if err != nil {
 		t.Fatal(err)
@@ -141,24 +149,14 @@ func TestFormatCdLine(t *testing.T) {
 		{`/tmp/quo"te`, `cd "/tmp/quo\"te"`},
 		{`/tmp/dol$lar`, `cd "/tmp/dol\$lar"`},
 		{`/tmp/back\slash`, `cd "/tmp/back\\slash"`},
+		{"/tmp/back`tick", "cd \"/tmp/back\\`tick\""},
+		{"/tmp/two\nlines", `cd "/tmp/two lines"`},
+		{"/tmp/cr\rhere", `cd "/tmp/cr here"`},
 	}
 	for _, tc := range cases {
 		if got := formatCdLine(tc.dir); got != tc.want {
 			t.Errorf("formatCdLine(%q) = %q, want %q", tc.dir, got, tc.want)
 		}
-	}
-}
-
-func TestFindDirExactNameMatching(t *testing.T) {
-	dirs := []DirEntry{{Name: "work", Path: "/a"}}
-	if _, ok := findDir(dirs, "work"); !ok {
-		t.Fatal("expected exact match")
-	}
-	if _, ok := findDir(dirs, "WORK"); ok {
-		t.Fatal("expected case-sensitive lookup to reject WORK")
-	}
-	if _, ok := findDir(dirs, "nope"); ok {
-		t.Fatal("expected miss for unknown name")
 	}
 }
 
@@ -199,27 +197,44 @@ func TestNormalizeDirMakesRelativeAbsolute(t *testing.T) {
 
 // withStubPicker replaces the interactive selector for the duration of a test.
 // The returned func reports the option list the picker was given.
-func withStubPicker(t *testing.T, pick func([]string) (string, error)) func() []string {
+func withStubPicker(t *testing.T, pick func([]string) (int, error)) func() []string {
 	t.Helper()
 	orig := selectDir
 	t.Cleanup(func() { selectDir = orig })
 
 	var offered []string
-	selectDir = func(names []string) (string, error) {
+	selectDir = func(names []string) (int, error) {
 		offered = append([]string(nil), names...)
 		return pick(names)
 	}
 	return func() []string { return offered }
 }
 
+// pickIndex returns a stub that selects the named option, failing the test when
+// the option is absent. Duplicates resolve to the first occurrence.
+func pickIndex(t *testing.T, want string) func([]string) (int, error) {
+	t.Helper()
+	return func(names []string) (int, error) {
+		for i, name := range names {
+			if name == want {
+				return i, nil
+			}
+		}
+		t.Fatalf("option %q not offered; got %v", want, names)
+		return -1, nil
+	}
+}
+
 // runRootForTest runs the root command's jump flow with captured output.
+// cd lines land in cdOut; help/errors/prompts use the command's writers.
 func runRootForTest(t *testing.T, dryRun, exists bool) (stdout, stderr string, err error) {
 	t.Helper()
-	var out, errBuf bytes.Buffer
-	rootCmd.SetOut(&out)
+	var cdBuf, errBuf bytes.Buffer
+	origOut := cdOut
+	cdOut = &cdBuf
 	rootCmd.SetErr(&errBuf)
 	t.Cleanup(func() {
-		rootCmd.SetOut(nil)
+		cdOut = origOut
 		rootCmd.SetErr(nil)
 		_ = rootCmd.Flags().Set("dry-run", "false")
 		_ = rootCmd.Flags().Set("exists", "false")
@@ -231,7 +246,7 @@ func runRootForTest(t *testing.T, dryRun, exists bool) (stdout, stderr string, e
 		t.Fatal(err)
 	}
 	err = runJump(rootCmd)
-	return out.String(), errBuf.String(), err
+	return cdBuf.String(), errBuf.String(), err
 }
 
 func boolString(b bool) string {
@@ -244,10 +259,8 @@ func boolString(b bool) string {
 func TestRunJumpPrintsCdLine(t *testing.T) {
 	home := useTempHome(t)
 	dir := filepath.Join(home, "picked dir")
-	if err := SaveDirs([]DirEntry{{Name: "work", Path: dir}, {Name: "blog", Path: "/tmp/blog"}}); err != nil {
-		t.Fatal(err)
-	}
-	offered := withStubPicker(t, func(names []string) (string, error) { return "work", nil })
+	writeDirs(t, []DirEntry{{Name: "work", Path: dir}, {Name: "blog", Path: "/tmp/blog"}})
+	offered := withStubPicker(t, pickIndex(t, "work"))
 
 	stdout, stderr, err := runRootForTest(t, false, false)
 	if err != nil {
@@ -267,10 +280,8 @@ func TestRunJumpPrintsCdLine(t *testing.T) {
 func TestRunJumpDryRunWritesStderrOnly(t *testing.T) {
 	home := useTempHome(t)
 	dir := filepath.Join(home, "work")
-	if err := SaveDirs([]DirEntry{{Name: "work", Path: dir}}); err != nil {
-		t.Fatal(err)
-	}
-	withStubPicker(t, func([]string) (string, error) { return "work", nil })
+	writeDirs(t, []DirEntry{{Name: "work", Path: dir}})
+	withStubPicker(t, pickIndex(t, "work"))
 
 	stdout, stderr, err := runRootForTest(t, true, false)
 	if err != nil {
@@ -287,10 +298,8 @@ func TestRunJumpDryRunWritesStderrOnly(t *testing.T) {
 func TestRunJumpExistsFailsOnMissingDir(t *testing.T) {
 	home := useTempHome(t)
 	missing := filepath.Join(home, "does-not-exist")
-	if err := SaveDirs([]DirEntry{{Name: "gone", Path: missing}}); err != nil {
-		t.Fatal(err)
-	}
-	withStubPicker(t, func([]string) (string, error) { return "gone", nil })
+	writeDirs(t, []DirEntry{{Name: "gone", Path: missing}})
+	withStubPicker(t, pickIndex(t, "gone"))
 
 	if _, _, err := runRootForTest(t, false, true); err == nil || !strings.Contains(err.Error(), "does not exist") {
 		t.Fatalf("expected exists error, got %v", err)
@@ -299,10 +308,8 @@ func TestRunJumpExistsFailsOnMissingDir(t *testing.T) {
 
 func TestRunJumpAbortedIsSilentSuccess(t *testing.T) {
 	useTempHome(t)
-	if err := SaveDirs([]DirEntry{{Name: "work", Path: "/w"}}); err != nil {
-		t.Fatal(err)
-	}
-	withStubPicker(t, func([]string) (string, error) { return "", picker.ErrAborted })
+	writeDirs(t, []DirEntry{{Name: "work", Path: "/w"}})
+	withStubPicker(t, func([]string) (int, error) { return -1, picker.ErrAborted })
 
 	stdout, stderr, err := runRootForTest(t, false, false)
 	if err != nil {
@@ -310,6 +317,57 @@ func TestRunJumpAbortedIsSilentSuccess(t *testing.T) {
 	}
 	if stdout != "" || stderr != "" {
 		t.Fatalf("aborted selection must print nothing, got stdout=%q stderr=%q", stdout, stderr)
+	}
+}
+
+func TestRunJumpDuplicateNamesResolveByIndex(t *testing.T) {
+	home := useTempHome(t)
+	first := filepath.Join(home, "first")
+	second := filepath.Join(home, "second")
+	// Same name, different paths: the index must pick the exact entry.
+	writeDirs(t, []DirEntry{
+		{Name: "dup", Path: first},
+		{Name: "dup", Path: second},
+	})
+
+	// Sorted order is stable, so both options are "dup"; select the second one.
+	offered := withStubPicker(t, func(names []string) (int, error) {
+		if len(names) != 2 {
+			t.Fatalf("expected 2 options, got %v", names)
+		}
+		return 1, nil
+	})
+
+	stdout, _, err := runRootForTest(t, false, false)
+	if err != nil {
+		t.Fatalf("runJump: %v", err)
+	}
+	if want := "cd \"" + second + "\"\n"; stdout != want {
+		t.Fatalf("stdout = %q, want the second entry %q", stdout, want)
+	}
+	if !strings.Contains(strings.Join(offered(), "|"), second) {
+		t.Fatalf("duplicate labels should include the path: %v", offered())
+	}
+}
+
+func TestOptionLabelsDisambiguateDuplicates(t *testing.T) {
+	labels := optionLabels([]DirEntry{
+		{Name: "a", Path: "/one"},
+		{Name: "a", Path: "/two"},
+		{Name: "b", Path: "/three"},
+	})
+	want := []string{"a  (/one)", "a  (/two)", "b"}
+	if !reflect.DeepEqual(labels, want) {
+		t.Fatalf("got %v want %v", labels, want)
+	}
+}
+
+func TestNormalizeDirRejectsNewlines(t *testing.T) {
+	useTempHome(t)
+	for _, in := range []string{"/tmp/a\nb", "/tmp/a\rb"} {
+		if _, err := normalizeDir(in); err == nil {
+			t.Fatalf("expected newline rejection for %q", in)
+		}
 	}
 }
 
@@ -322,13 +380,11 @@ func TestSelectDirWithNoDirsFails(t *testing.T) {
 func TestRunListSorted(t *testing.T) {
 	useTempHome(t)
 	dirs := []DirEntry{{Name: "zeta", Path: "/z"}, {Name: "alpha", Path: "/a"}, {Name: "mid", Path: "/m"}}
-	if err := SaveDirs(dirs); err != nil {
-		t.Fatal(err)
-	}
+	writeDirs(t, dirs)
 
 	var out bytes.Buffer
-	listCmd.SetOut(&out)
-	listCmd.SetErr(&bytes.Buffer{})
+	listCmd.SetOut(&bytes.Buffer{})
+	listCmd.SetErr(&out)
 	t.Cleanup(func() {
 		listCmd.SetOut(nil)
 		listCmd.SetErr(nil)
@@ -421,9 +477,7 @@ func TestInitConfigFileCreatesExample(t *testing.T) {
 func TestInitConfigFileIsNonDestructive(t *testing.T) {
 	home := useTempHome(t)
 	configPath := filepath.Join(home, ".config", "cx", "config.yml")
-	if err := SaveDirs([]DirEntry{{Name: "mine", Path: "/mine"}}); err != nil {
-		t.Fatal(err)
-	}
+	writeDirs(t, []DirEntry{{Name: "mine", Path: "/mine"}})
 
 	created, path, err := InitConfigFile()
 	if err != nil {
@@ -478,13 +532,11 @@ func TestRunInitReportsCreatedAndExisting(t *testing.T) {
 
 func TestRunListShowsResolvedPaths(t *testing.T) {
 	home := useTempHome(t)
-	if err := SaveDirs([]DirEntry{{Name: "github", Path: "$HOME/github"}}); err != nil {
-		t.Fatal(err)
-	}
+	writeDirs(t, []DirEntry{{Name: "github", Path: "$HOME/github"}})
 
 	var out bytes.Buffer
-	listCmd.SetOut(&out)
-	listCmd.SetErr(&bytes.Buffer{})
+	listCmd.SetOut(&bytes.Buffer{})
+	listCmd.SetErr(&out)
 	t.Cleanup(func() {
 		listCmd.SetOut(nil)
 		listCmd.SetErr(nil)
