@@ -99,10 +99,15 @@ go build -o cx.exe .
   evaluate correctly. This has not been verified on a real Windows machine —
   please test your own paths (especially UNC paths like `\\server\share`)
   before relying on it.
-- **cmd.exe**: the jump flow works through a batch wrapper; `cx init` also
-  prints one on Windows. Save it as `cx.bat` on your PATH (e.g.
-  `C:\bin\cx.bat`, next to the binary) — `scripts/cx.bat` in the repo is the
-  same file. `cx list`, `cx init` and `cx -d` also work directly in cmd.exe.
+- **cmd.exe**: `cx.exe` under cmd's `for /f` pipe has no console on stdin, so
+  the interactive picker cannot run there. The batch wrapper therefore passes
+  an **explicit alias**: `cx.bat work` jumps to the `work` entry without the
+  picker. Bare `cx.bat` fails with a hint instead of hanging. `cx init`
+  prints the batch file on Windows; save it as `C:\bin\cx.bat` (next to the
+  binary). `cx list`, `cx init` and `cx -d` also work directly in cmd.exe.
+- **Alias jump (all shells)**: `cx <alias>` skips the picker and prints the
+  cd line for that alias directly — useful in scripts and anywhere stdin is
+  not a terminal. Unknown aliases fail with a `cx list` hint.
 - The bash/zsh `cx` wrapper and `npm run bin:link` are POSIX-only.
 
 ## Usage
@@ -111,6 +116,7 @@ go build -o cx.exe .
 cx                    # interactive picker; prints cd "path" on stdout
                       # (with the wrapper function defined it also changes
                       #  the shell's directory)
+cx github             # jump straight to the "github" alias, no picker
 cx -d                 # dry run: chosen path goes to stderr, nothing to eval
 cx -e                 # fail if the chosen directory no longer exists
 cx list               # sorted NAME -> DIRECTORY table (paths expanded)
@@ -121,7 +127,7 @@ cx --version          # print the version
 
 | Command | Arguments | Description |
 | --- | --- | --- |
-| `cx` | `[-d] [-e]` | Interactive picker; prints the `cd` line for the selection |
+| `cx` | `[-d] [-e] [alias]` | Interactive picker; with an alias, jump directly to it (no picker, works when stdin is not a terminal) |
 | `cx list` | none | Print entries sorted by name, with paths expanded (to stderr) |
 | `cx init` | `[-f]` | Create the config file with one example entry if absent; `--force` overwrites it |
 
