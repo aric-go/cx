@@ -681,10 +681,16 @@ func TestRunInitReportsCreatedAndExisting(t *testing.T) {
 
 // restoreSnippetHook restores the default printShellSnippetForTest hook.
 func restoreSnippetHook() {
-	printShellSnippetForTest = func(errOut io.Writer, bin string) {
-		fmt.Fprintf(errOut, "\nadd the jump function to your ~/.bashrc or ~/.zshrc:\n\n")
-		fmt.Fprint(errOut, shellSnippet(bin))
-		fmt.Fprintf(errOut, "\nthen \"source ~/.zshrc\" or open a new shell.\n")
+	printShellSnippetForTest = func(errOut io.Writer, goos, bin string) {
+		snippet, hint := shellSnippetFor(goos, bin)
+		fmt.Fprintf(errOut, "\n%s\n", hint)
+		fmt.Fprint(errOut, snippet)
+		switch goos {
+		case "windows":
+			fmt.Fprintf(errOut, "\nthen restart the shell (or re-open the profile).\n")
+		default:
+			fmt.Fprintf(errOut, "\nthen \"source ~/.zshrc\" or open a new shell.\n")
+		}
 	}
 }
 
@@ -696,10 +702,12 @@ func TestInitSnippetPrintedOnStderr(t *testing.T) {
 	home := useTempHome(t)
 
 	const fakeBin = "/opt/cx/bin/cx"
-	printShellSnippetForTest = func(errOut io.Writer, _ string) {
+	printShellSnippetForTest = func(errOut io.Writer, goos, bin string) {
 		// Simulate a resolved path by checking the hook receives the real
 		// resolution separately; here we write with a known path.
-		fmt.Fprint(errOut, shellSnippet(fakeBin))
+		snippet, hint := shellSnippetFor(runtime.GOOS, fakeBin)
+		fmt.Fprintf(errOut, "\n%s\n", hint)
+		fmt.Fprint(errOut, snippet)
 	}
 	t.Cleanup(restoreSnippetHook)
 
@@ -727,8 +735,11 @@ func TestInitSnippetPrintedOnStderr(t *testing.T) {
 			t.Fatalf("stderr missing %q:\n%s", want, stderr)
 		}
 	}
-	if strings.Contains(stderr, "function ") || strings.Contains(stderr, ":cx()") {
-		t.Fatalf("snippet must use the bare cx() form without the function keyword:\n%s", stderr)
+	if strings.Contains(stderr, ":cx()") {
+		t.Fatalf("snippet must use the bare cx() form:\n%s", stderr)
+	}
+	if runtime.GOOS != "windows" && strings.Contains(stderr, "function cx") {
+		t.Fatalf("POSIX snippet must use the bare cx() form without the function keyword:\n%s", stderr)
 	}
 
 	// Second run (exists) still prints the snippet.
@@ -752,6 +763,49 @@ func TestInitSnippetPrintedOnStderr(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(home, ".config", "cx", "config.yml")); err != nil {
 		t.Fatalf("config missing: %v", err)
+	}
+}
+
+// TestShellSnippetForPlatform pins both platform snippet forms: the bare
+// POSIX cx() function, and on Windows the PowerShell function plus the
+// cmd.exe batch wrapper.
+func TestShellSnippetForPlatform(t *testing.T) {
+	const posixBin = "/usr/local/bin/cx"
+	const winBin = `C:\bin\cx.exe`
+
+	posix, posixHint := shellSnippetFor("darwin", posixBin)
+	if !strings.Contains(posix, "cx() {") || !strings.Contains(posix, `gopath_bin="`+posixBin+`"`) {
+		t.Fatalf("POSIX snippet wrong:\n%s", posix)
+	}
+	if strings.Contains(posix, "function ") {
+		t.Fatalf("POSIX snippet must not use the function keyword:\n%s", posix)
+	}
+	if !strings.Contains(posixHint, "~/.bashrc") {
+		t.Fatalf("POSIX hint must mention bashrc/zshrc: %q", posixHint)
+	}
+
+	win, winHint := shellSnippetFor("windows", winBin)
+	// %q doubles backslashes in the quoted PowerShell path.
+	psQuoted := strings.ReplaceAll(winBin, `\`, `\\`)
+	if !strings.Contains(win, "function global:cx {") ||
+		!strings.Contains(win, `Invoke-Expression "$( & "`+psQuoted+`" @args )"`) {
+		t.Fatalf("PowerShell snippet wrong:\n%s", win)
+	}
+	if !strings.Contains(win, "for /f \"delims=\" %%a in ('"+winBin+" %*')") {
+		t.Fatalf("cmd.exe batch wrapper missing or wrong:\n%s", win)
+	}
+	if !strings.Contains(winHint, "$PROFILE") || !strings.Contains(winHint, "cx.bat") {
+		t.Fatalf("Windows hint must mention $PROFILE and cx.bat: %q", winHint)
+	}
+
+	// Empty bin degrades to PATH-resolved names.
+	fallback, _ := shellSnippetFor("windows", "")
+	if !strings.Contains(fallback, "& \"cx.exe\"") {
+		t.Fatalf("empty bin should fall back to cx.exe:\n%s", fallback)
+	}
+	posixFallback, _ := shellSnippetFor("linux", "")
+	if !strings.Contains(posixFallback, `gopath_bin="cx"`) {
+		t.Fatalf("empty bin on POSIX should fall back to cx:\n%s", posixFallback)
 	}
 }
 

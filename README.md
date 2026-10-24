@@ -83,9 +83,12 @@ go build -o cx.exe .
   same way. Env-var syntax in config entries is `$VAR` / `${VAR}` only —
   cmd.exe-style `%VAR%` is **not** supported.
 - **PowerShell**: add a function to your profile so the printed `cd` line is
-  evaluated:
+  evaluated — `cx init` prints this snippet automatically on Windows (with
+  the resolved binary path), paste it into your `$PROFILE`:
   ```powershell
-  function global:cx { Invoke-Expression "$( & cx.exe @args )" }
+  function global:cx {
+      Invoke-Expression "$( & cx.exe @args )"
+  }
   ```
   The output is a double-quoted `cd "path"` line. The binary escapes `\`,
   `"`, `$` and `` ` `` for POSIX shells, and PowerShell treats `` ` `` (not
@@ -93,9 +96,10 @@ go build -o cx.exe .
   evaluate correctly. This has not been verified on a real Windows machine —
   please test your own paths (especially UNC paths like `\\server\share`)
   before relying on it.
-- **cmd.exe**: `cx list`, `cx init` and `cx -d` work, but cmd.exe has no clean
-  way to eval the `cd` output, so the jump flow is not supported there. Use
-  PowerShell.
+- **cmd.exe**: the jump flow works through a batch wrapper; `cx init` also
+  prints one on Windows. Save it as `cx.bat` on your PATH (e.g.
+  `C:\bin\cx.bat`, next to the binary) — `scripts/cx.bat` in the repo is the
+  same file. `cx list`, `cx init` and `cx -d` also work directly in cmd.exe.
 - The bash/zsh `cx` wrapper and `npm run bin:link` are POSIX-only.
 
 ## Usage
