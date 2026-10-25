@@ -13,3 +13,10 @@ deploy-linux:
     ssh elp-it3 "chmod +x /usr/local/bin/cx"
     ssh elp-it3 "/usr/local/bin/cx init"
     @echo "Deployed cx to elp-it3 /usr/local/bin"
+
+
+config-to-linux:
+  scp config/linux/config.yml elp-it3:~/.config/cx/config.yml
+
+config-to-windows:
+  scp config/windows/config.yml elpw1:~/.config/cx/config.yml

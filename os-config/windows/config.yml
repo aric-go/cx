@@ -1,0 +1,7 @@
+paths:
+  - name: bin
+    path: C:\bin
+  - name: work
+    path: C:\work
+  - name: ppt-files
+    path: c:\work\ppt-files
