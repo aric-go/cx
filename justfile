@@ -1,3 +1,6 @@
+default:
+    @just --choose
+
 # 构建最新 Windows 版本并部署到 elpw1 服务器的 c:\bin 目录
 # The real binary is cx.core.exe; "cx" resolves to the cx.cmd wrapper via PATHEXT.
 deploy-windows:
