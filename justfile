@@ -19,7 +19,7 @@ deploy-linux:
 
 
 config-to-linux:
-  scp config/linux/config.yml elp-it3:~/.config/cx/config.yml
+  scp os-config/linux/config.yml elp-it3:~/.config/cx/config.yml
 
 config-to-windows:
-  scp config/windows/config.yml elpw1:~/.config/cx/config.yml
+  scp os-config/windows/config.yml elpw1:~/.config/cx/config.yml
