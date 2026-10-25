@@ -1,4 +1,4 @@
-default:
+_default:
     @just --choose
 
 # 构建最新 Windows 版本并部署到 elpw1 服务器的 c:\bin 目录
