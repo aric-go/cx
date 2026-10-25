@@ -5,3 +5,7 @@ paths:
     path: C:\work
   - name: ppt-files
     path: c:\work\ppt-files
+  - name: ppt-html-converter
+    path: C:\work\repos\ppt-html-converter
+  - name: ppt-slide-splitter
+    path: C:\work\repos\ppt-slide-splitter
