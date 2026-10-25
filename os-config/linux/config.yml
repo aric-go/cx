@@ -1,5 +1,5 @@
 paths:
   - name: github
-    path: $HOME/github
+    path: /mnt/elp/github
   - name: mntelp
     path: /mnt/elp
