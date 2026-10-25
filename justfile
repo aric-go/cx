@@ -6,3 +6,10 @@ deploy-windows:
     scp dist/cx-windows-amd64.exe elpw1:"c:/bin/cx.core.exe"
     ssh elpw1 "c:\\bin\\cx.core.exe init" | iconv -f GBK -t UTF-8 || true
     @echo "Deployed cx.core.exe + cx.cmd to elpw1 c:/bin"
+
+deploy-linux:
+    npm run build:linux
+    scp dist/cx-linux-amd64 elp-it3:/usr/local/bin/cx.exe
+    ssh elp-it3 "chmod +x /usr/local/bin/cx"
+    ssh elp-it3 "/usr/local/bin/cx init"
+    @echo "Deployed cx to elp-it3 /usr/local/bin"
