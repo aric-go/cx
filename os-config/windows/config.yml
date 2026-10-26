@@ -1,6 +1,8 @@
 paths:
   - name: bin
     path: C:\bin
+  - name: config
+    path: C:\Users\Administrator\.config
   - name: work
     path: C:\work
   - name: ppt-files
