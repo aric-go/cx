@@ -4,10 +4,10 @@ paths:
   - name: config
     path: C:\Users\Administrator\.config
   - name: work
-    path: C:\work
+    path: d:\work
   - name: ppt-files
-    path: c:\work\ppt-files
+    path: d:\work\ppt-files
   - name: ppt-html-converter
-    path: C:\work\repos\ppt-html-converter
+    path: d:\work\repos\ppt-html-converter
   - name: ppt-slide-splitter
-    path: C:\work\repos\ppt-slide-splitter
+    path: d:\work\repos\ppt-slide-splitter
