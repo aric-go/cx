@@ -5,7 +5,7 @@ _default:
 # The real binary is cx.core.exe; "cx" resolves to the cx.cmd wrapper via PATHEXT.
 deploy-windows:
     npm run build:windows
-    ssh elpw1 "del /f c:\\bin\\cx.exe c:\\bin\\cx.bat c:\\bin\\cx.bin 2>nul & exit /b 0" | iconv -f GBK -t UTF-8 || true
+    ssh elpw1 "del /f c:\\bin\\cx.exe c:\\bin\\cx.bat c:\\bin\\cx.bin c:\\bin\\cx.cmd 2>nul & exit /b 0" | iconv -f GBK -t UTF-8 || true
     scp dist/cx-windows-amd64.exe elpw1:"c:/bin/cx.core.exe"
     ssh elpw1 "c:\\bin\\cx.core.exe init" | iconv -f GBK -t UTF-8 || true
     @echo "Deployed cx.core.exe + cx.cmd to elpw1 c:/bin"

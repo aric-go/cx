@@ -792,6 +792,12 @@ func TestWriteCmdWrapper(t *testing.T) {
 	if !strings.Contains(string(raw), `no "setlocal"`) {
 		t.Fatalf("cmd wrapper must document (and use) the no-setlocal rule:\n%s", raw)
 	}
+	// Without /d, cmd's cd only sets the target drive's remembered directory
+	// and never switches drives (C:\> cd d:\xx stays on C:), so cross-drive
+	// jumps silently do nothing.
+	if !strings.Contains(string(raw), `cd /d %%c`) {
+		t.Fatalf("cmd wrapper must execute the captured line as cd /d so cross-drive jumps work:\n%s", raw)
+	}
 	if regexp.MustCompile(`(?m)^setlocal`).Match(raw) {
 		t.Fatalf("cmd wrapper must not use setlocal:\n%s", raw)
 	}
