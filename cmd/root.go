@@ -6,9 +6,9 @@ import (
 	"io"
 	"os"
 	"runtime"
-	"strings"
 
 	"cx/internal/picker"
+	"cx/utils"
 
 	"github.com/spf13/cobra"
 )
@@ -18,20 +18,23 @@ import (
 // prompts, --dry-run output and errors all go to stderr (see Execute).
 var cdOut io.Writer = os.Stdout
 
+// version is injected at build time via -ldflags "-X cx/cmd.version=<ver>".
+var version = "1.0.0"
+
 // rootCmd represents the base command when called without any subcommands.
 // Running bare `cx` opens the interactive directory picker and prints the
 // cd line for the selection.
 var rootCmd = &cobra.Command{
 	Use:     "cx [alias]",
 	Short:   "Cd to any path.",
-	Version: "1.0.0",
+	Version: version,
 	Long: `Pick a directory alias interactively and print its cd command.
 
 Run bare "cx" (usually as the "cx" shell function documented in the README)
 to filter the configured directories and jump to one. Pass an alias name to
 skip the picker: "cx github" prints the cd line for that entry. The alias
-form is required where stdin is not a terminal (e.g. the cmd.exe wrapper,
-which cannot give the picker a console).`,
+form is required where stdin is not a terminal (e.g. from a script), because
+the picker needs a console to read keypresses.`,
 	Example: `  cx            # pick a directory, print cd "path"
   cx github     # jump straight to the "github" alias, no picker
   cx -d         # print the chosen path to stderr only
@@ -69,12 +72,12 @@ func runJump(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	dirs, err := LoadDirs()
+	dirs, err := utils.LoadDirs()
 	if err != nil {
 		return err
 	}
 
-	var entry DirEntry
+	var entry utils.DirEntry
 	if len(args) == 1 {
 		entry, err = lookupEntry(dirs, args[0])
 		if err != nil {
@@ -94,7 +97,7 @@ func runJump(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	dir, err := normalizeDir(entry.Path)
+	dir, err := utils.NormalizeDir(entry.Path)
 	if err != nil {
 		return fmt.Errorf("name %q: %w", entry.Name, err)
 	}
@@ -116,7 +119,7 @@ func runJump(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
-	fmt.Fprintln(cdOut, formatCdLine(dir))
+	fmt.Fprintln(cdOut, utils.FormatCdLine(dir))
 	warnUnwrappedCd(cmd)
 	return nil
 }
@@ -126,11 +129,11 @@ func runJump(cmd *cobra.Command, args []string) error {
 var runtimeGOOS = runtime.GOOS
 
 // warnUnwrappedCd prints a stderr hint when the cd line cannot have been
-// eval-ed by any wrapper. On Windows, plain `cx` (bare or with an alias)
-// resolves via PATHEXT to cx.exe — EXE beats BAT — so unless stdout is
-// captured (PowerShell $(), cmd for /f, the bat), the printed cd line just
-// sits at the prompt. A console stdout means nothing is capturing it, which
-// is exactly that case. POSIX shells use eval wrappers, so no hint there.
+// eval-ed by the PowerShell wrapper. On Windows, plain `cx` (bare or with an
+// alias) resolves to cx.exe — EXE beats nothing here — so unless stdout is
+// captured by PowerShell's $(), the printed cd line just sits at the prompt.
+// A console stdout means nothing is capturing it, which is exactly that case.
+// POSIX shells use eval wrappers, so no hint there.
 func warnUnwrappedCd(cmd *cobra.Command) {
 	if runtimeGOOS != "windows" {
 		return
@@ -139,46 +142,26 @@ func warnUnwrappedCd(cmd *cobra.Command) {
 		return
 	}
 	fmt.Fprintln(cmd.ErrOrStderr(),
-		`note: the cd line above was printed but no wrapper is eval-ing it; use the PowerShell cx function, or run "cx <alias>" in cmd`)
+		`note: the cd line above was printed but no wrapper is eval-ing it; add the PowerShell cx function to your $PROFILE`)
 }
 
 // stdoutIsConsole is a variable so tests can exercise the hint without a
 // real Windows console (mirrors the stdinIsTTY pattern).
-var stdoutIsConsole = stdoutIsConsoleDefault
-
-// stdinIsTerminal reports whether stdin is a real interactive console. When
-// it is not, the survey picker cannot read keypresses and the alias argument
-// is required instead.
-//
-// os.Stdin's ModeCharDevice check alone is not enough on Windows: when cmd.exe
-// runs the wrapper's for /f pipe, conhost still reports the stdin handle as a
-// character device, so the picker starts and then misbehaves. The reliable
-// check on Windows is whether GetConsoleMode succeeds on the handle — it
-// fails for pipes and redirected files regardless of what the mode bits say.
-func stdinIsTerminal() bool {
-	if !stdinIsConsole() {
-		return false
-	}
-	info, err := os.Stdin.Stat()
-	if err != nil {
-		return false
-	}
-	return info.Mode()&os.ModeCharDevice != 0
-}
+var stdoutIsConsole = func() bool { return utils.StdoutIsConsole() }
 
 // stdinIsTTY is a variable so tests can exercise the interactive path without
 // a real terminal.
-var stdinIsTTY = stdinIsTerminal
+var stdinIsTTY = func() bool { return utils.StdinIsTerminal() }
 
 // lookupEntry resolves an alias name to its entry. Duplicate names resolve to
 // the first match in sorted order so the result is deterministic.
-func lookupEntry(dirs []DirEntry, name string) (DirEntry, error) {
-	for _, entry := range sortedDirs(dirs) {
+func lookupEntry(dirs []utils.DirEntry, name string) (utils.DirEntry, error) {
+	for _, entry := range utils.SortedDirs(dirs) {
 		if entry.Name == name {
 			return entry, nil
 		}
 	}
-	return DirEntry{}, fmt.Errorf("no directory alias named %q (see \"cx list\")", name)
+	return utils.DirEntry{}, fmt.Errorf("no directory alias named %q (see \"cx list\")", name)
 }
 
 // selectDir is a variable so tests can bypass the interactive prompt.
@@ -187,25 +170,25 @@ var selectDir = picker.SelectDir
 
 // selectEntry picks an entry through the survey-based fuzzy list.
 // survey renders prompts on stderr, so stdout stays pure cd output.
-func selectEntry(dirs []DirEntry) (DirEntry, error) {
-	sorted := sortedDirs(dirs)
+func selectEntry(dirs []utils.DirEntry) (utils.DirEntry, error) {
+	sorted := utils.SortedDirs(dirs)
 	labels := optionLabels(sorted)
 
 	index, err := selectDir(labels)
 	if err != nil {
-		return DirEntry{}, err
+		return utils.DirEntry{}, err
 	}
 	// The index refers to the sorted option list the picker was given, so
 	// duplicate names resolve to the exact entry the user highlighted.
 	if index < 0 || index >= len(sorted) {
-		return DirEntry{}, errors.New("selected index is out of range")
+		return utils.DirEntry{}, errors.New("selected index is out of range")
 	}
 	return sorted[index], nil
 }
 
 // optionLabels renders one label per entry. Duplicate names get the path
 // appended so the user can tell the entries apart; unique names stay bare.
-func optionLabels(dirs []DirEntry) []string {
+func optionLabels(dirs []utils.DirEntry) []string {
 	counts := make(map[string]int, len(dirs))
 	for _, dir := range dirs {
 		counts[dir.Name]++
@@ -220,24 +203,6 @@ func optionLabels(dirs []DirEntry) []string {
 		labels = append(labels, dir.Name)
 	}
 	return labels
-}
-
-// shellQuoteReplacer escapes characters that are special inside double quotes.
-var shellQuoteReplacer = strings.NewReplacer(
-	`\`, `\\`,
-	`"`, `\"`,
-	`$`, `\$`,
-	"`", "\\`",
-	"\n", " ",
-	"\r", " ",
-)
-
-// formatCdLine renders a cd command with double quotes so paths containing
-// spaces work. Shell-special characters are escaped for eval. Newlines cannot
-// survive a single command line, so they are replaced with spaces here as a
-// defensive measure; normalizeDir already rejects them.
-func formatCdLine(dir string) string {
-	return `cd "` + shellQuoteReplacer.Replace(dir) + `"`
 }
 
 // Execute adds all child commands to the root command and sets flags appropriately.

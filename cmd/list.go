@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"text/tabwriter"
 
+	"cx/utils"
+
 	"github.com/spf13/cobra"
 )
 
@@ -19,7 +21,7 @@ func init() {
 }
 
 func runList(cmd *cobra.Command, _ []string) error {
-	dirs, err := LoadDirs()
+	dirs, err := utils.LoadDirs()
 	if err != nil {
 		return err
 	}
@@ -28,17 +30,17 @@ func runList(cmd *cobra.Command, _ []string) error {
 	// keep stdout reserved for cd lines.
 	out := cmd.ErrOrStderr()
 	if len(dirs) == 0 {
-		configPath, _ := ConfigPath()
+		configPath, _ := utils.ConfigPath()
 		fmt.Fprintf(out, "no directories configured in %s, run \"cx init\" first\n", configPath)
 		return nil
 	}
 
 	w := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(w, "NAME\tDIRECTORY")
-	for _, dir := range sortedDirs(dirs) {
+	for _, dir := range utils.SortedDirs(dirs) {
 		// Show the path as it will be used: $VAR and ~ already expanded.
 		display := dir.Path
-		if resolved, err := normalizeDir(dir.Path); err == nil {
+		if resolved, err := utils.NormalizeDir(dir.Path); err == nil {
 			display = resolved
 		}
 		fmt.Fprintf(w, "%s\t%s\n", dir.Name, display)

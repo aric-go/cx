@@ -11,7 +11,7 @@ directory, so the shell function does the actual `cd`.
 `cx list`, `--dry-run` output and errors all go to stderr, so the wrapper can
 eval stdout unconditionally.
 
-Per-platform setup (macOS/Linux, Windows PowerShell, Windows cmd.exe) lives in
+Per-platform setup (macOS/Linux and Windows PowerShell) lives in
 [docs/config-guide.md](docs/config-guide.md).
 
 ## Build & install
@@ -23,6 +23,11 @@ pnpm build            # or: npm run build
 # put the binary on PATH
 npm run bin:link      # symlink dist/cx -> /usr/local/bin/cx
 ```
+
+Build tasks are defined in [`justfile`](justfile); the npm scripts delegate to
+`just`. Cross-builds: `pnpm build:linux`, `pnpm build:windows`. The version
+stamp comes from `package.json` via `vstamp.yaml` and is injected with
+`-ldflags "-X cx/cmd.version=<ver>"`.
 
 Create the config file with one example entry:
 
@@ -39,7 +44,7 @@ cx init
 changes nothing. `cx init --force` recreates it with the example entry
 (`github -> $HOME/github`), replacing whatever was there. It does not touch
 your shell rc files. Every `cx init` run (create, exists or `--force`) also
-prints the `cx` wrapper snippet below to stderr, with `gopath_bin` resolved
+prints the `cx` wrapper snippet below to stderr, with the binary path resolved
 via `which cx` (falling back to the running executable's path).
 
 Add the jump function to `~/.bashrc` or `~/.zshrc` manually:
@@ -70,56 +75,45 @@ binary, so a failed jump (for example `cx -e` on a moved directory) still
 exits 0 in an interactive shell. Run `"$gopath_bin" -e` directly when you
 need the exit code.
 
-## Windows
+## Windows (PowerShell)
 
 The binary builds for Windows and the core commands work as-is:
 
 ```shell
-pnpm build:windows       # dist/cx-windows-amd64.exe, or:
-go build -o cx.core.exe .
+pnpm build:windows       # dist/cx-windows-amd64.exe
 ```
 
-Save the built exe as **`cx.core.exe`** (e.g. `C:\bin\cx.core.exe`) — not
-`cx.exe`. The name matters twice: `.exe` is required because PowerShell's `&`
-refuses non-executable extensions (`.bin` fails with "操作不被支持"), and the
-distinctive name keeps PATHEXT from ever resolving bare `cx` to the binary —
-`cx` then resolves to the `cx.cmd` wrapper that `cx init` writes next to the
-binary, so both cmd.exe and PowerShell wrap the output instead of running the
-exe bare.
+Save the built exe as **`cx.exe`** (e.g. `C:\bin\cx.exe`) and add `C:\bin`
+to your PATH. The `.exe` extension matters: PowerShell's `&` call operator
+refuses non-executable extensions (`.bin` fails with "操作不被支持").
 
-- **Config path**: `%USERPROFILE%\.config\cx\config.yml` (the `.config/cx`
-  dot-directory is legal on Windows). `$HOME` is often unset on Windows, so a
-  literal `$HOME` in a config entry falls back to the user's home directory
-  (`os.UserHomeDir()`, which reads `USERPROFILE`); `~` expansion works the
-  same way. Env-var syntax in config entries is `$VAR` / `${VAR}` only —
-  cmd.exe-style `%VAR%` is **not** supported.
-- **PowerShell**: add a function to your profile so the printed `cd` line is
-  evaluated — `cx init` prints this snippet automatically on Windows (with
-  the resolved `cx.core.exe` path), paste it into your `$PROFILE`:
-  ```powershell
-  function global:cx {
-      Invoke-Expression "$( & C:\bin\cx.core.exe @args )"
-  }
-  ```
-  The output is a double-quoted `cd "path"` line. The binary escapes `\`,
-  `"`, `$` and `` ` `` for POSIX shells, and PowerShell treats `` ` `` (not
-  `\`) as its escape character, so paths containing a backtick or `$` may not
-  evaluate correctly. This has not been verified on a real Windows machine —
-  please test your own paths (especially UNC paths like `\\server\share`)
-  before relying on it.
-- **cmd.exe**: with the binary saved as `cx.core.exe`, `cx init` writes a
-  **`cx.cmd`** wrapper next to it (`%~dp0cx.core.exe` inside, CRLF, no
-  `setlocal` — verified it breaks for /f cd execution). PATHEXT then resolves
-  `cx` to the wrapper, so **both bare `cx` (interactive picker) and
-  `cx <alias>` go through the for /f capture and actually jump**. If an old
-  `cx.bat` or `cx.exe` sits in the same directory, DELETE it: PATHEXT runs
-  `.BAT` before `.CMD`, so it would shadow the wrapper (and the exe would
-  bypass it entirely). `cx init` warns about that; `cx init --force`
-  overwrites the wrapper.
-- **Alias jump (all shells)**: `cx <alias>` skips the picker and prints the
-  cd line for that alias directly — useful in scripts and anywhere a wrapper
-  evals stdout (POSIX eval, PowerShell `Invoke-Expression`, the cx.cmd
-  wrapper). Unknown aliases fail with a `cx list` hint.
+Add a function to your profile so the printed `cd` line is evaluated —
+`cx init` prints this snippet automatically on Windows (with the resolved
+`cx.exe` path), paste it into your `$PROFILE`
+(`notepad $PROFILE`; if the file does not exist, first run
+`New-Item -Type File -Force $PROFILE`):
+
+```powershell
+function global:cx {
+    Invoke-Expression "$( & C:\bin\cx.exe @args )"
+}
+```
+
+The output is a double-quoted `cd "path"` line. The binary escapes `\`,
+`"`, `$` and `` ` `` using POSIX shell rules; PowerShell treats `` ` `` (not
+`\`) as its escape character, so paths containing a backtick or `$` may not
+evaluate correctly. Test your own paths (especially UNC paths like
+`\\server\share`) before relying on them.
+
+PowerShell is the only supported Windows shell; cmd.exe is not supported.
+
+- **Config path**: `%USERPROFILE%\.config\cx\config.yml`. `$HOME` is often
+  unset on Windows, so a literal `$HOME` in a config entry falls back to the
+  user's home directory (`os.UserHomeDir()`, which reads `USERPROFILE`);
+  `~` expansion works the same way. Env-var syntax in config entries is
+  `$VAR` / `${VAR}` only.
+- **Alias jump**: `cx <alias>` skips the picker and prints the cd line for
+  that alias directly. Unknown aliases fail with a `cx list` hint.
 - The bash/zsh `cx` wrapper and `npm run bin:link` are POSIX-only.
 
 ## Usage
@@ -193,23 +187,24 @@ The file is managed by hand after `cx init`; saving never happens implicitly.
 
 The snippet forwards `"$@"` verbatim to the binary, so every argument and flag
 reaches the program unchanged (`cx -d -e` behaves the same through the
-wrapper). Paths are
-printed double-quoted with `\`, `"`, `$` and backticks escaped, so directories
-containing spaces or shell metacharacters work.
+wrapper). Paths are printed double-quoted with `\`, `"`, `$` and backticks
+escaped, so directories containing spaces or shell metacharacters work.
 
 ## Development
 
 ```shell
 npm run start                 # go run main.go
-go test ./...                 # unit tests
+just test                     # go test ./...
 go build ./...
 ```
 
 Layout:
 
-- `main.go` / `cmd/root.go` — entry point and the interactive jump flow
-- `cmd/init.go` — creates the config file with an example entry
-- `cmd/list.go` — sorted listing
-- `cmd/paths.go` — config load and path expansion
-- `internal/picker/picker.go` — survey.Select prompt
-- `scripts/gopath.sh` — optional shell snippet
+- `main.go` — entry point, calls `cmd.Execute()`
+- `cmd/` — thin Cobra command definitions (`root.go`, `init.go`, `list.go`)
+- `utils/` — reusable logic: `config.go` (load/save/expand paths), `shell.go`
+  (cd-line + snippet rendering), `console_*.go` / `terminal.go` (TTY detection)
+- `internal/picker/` — survey.Select prompt
+- `internal/assets/` — embedded shell snippets
+- `scripts/gopath.sh` — optional POSIX shell snippet
+- `dist/` — build output directory for compiled binaries
