@@ -41,10 +41,11 @@ jobs:
         env:
           DOC_BASE: /cx/
 
+      # Pages site is enabled out-of-band (repo Settings, build_type=workflow).
+      # Do NOT pass `enablement: true`: the GITHUB_TOKEN cannot create a Pages
+      # site and the action fails with "Resource not accessible by integration".
       - name: Configure Pages
         uses: actions/configure-pages@v5
-        with:
-          enablement: true
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
