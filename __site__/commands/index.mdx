@@ -1,0 +1,35 @@
+---
+title: 命令总览
+description: cx 的命令与 flag 速查
+---
+
+# 命令总览
+
+| 命令 | 用法 | 说明 |
+| --- | --- | --- |
+| `cx` | `[-d] [-e] [alias]` | 交互选择跳转；带 alias 时直接跳转（无需 TTY） |
+| `cx list` | 无参数 | 按名称排序打印 `NAME -> DIRECTORY` 表（输出到 stderr） |
+| `cx init` | `[-f]` | 配置文件不存在时用示例条目创建；`--force` 覆盖重建 |
+
+`cx --version` 打印版本号。命令由 Cobra 提供，可用 `cx help [command]` 查看帮助。
+
+## 根命令 flag
+
+| flag | 短 | 含义 |
+| --- | --- | --- |
+| `--dry-run` | `-d` | 仅把选中的路径写到 stderr，不输出 `cd` 行 |
+| `--exists` | `-e` | 校验目标目录存在且确为目录，否则报错 |
+| `--force` | `-f` | 仅 `cx init`：用示例条目覆盖配置文件 |
+
+## stdout / stderr 约定
+
+这是使用 cx 时最重要的约定：
+
+- **stdout**：成功跳转时只有一行 `cd "<path>"`，供 shell 包装函数 `eval`
+- **stderr**：帮助、版本、提示、`cx list`、`--dry-run` 输出与所有错误
+
+`--dry-run` 刻意写到 stderr：包装函数会 eval stdout，若把裸路径写到 stdout，会被当成命令执行。
+
+## 参数透传
+
+shell 包装函数用 `"$@"` / `@args` 原样转发所有参数与 flag，因此 `cx -d -e`、`cx github` 等通过包装函数与直接调用二进制行为一致。详见 [cx 跳转](/commands/cx)。

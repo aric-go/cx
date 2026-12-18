@@ -1,0 +1,6 @@
+[
+  { "type": "file", "name": "index", "label": "总览" },
+  { "type": "file", "name": "cx", "label": "cx · 跳转" },
+  { "type": "file", "name": "list", "label": "cx list · 列表" },
+  { "type": "file", "name": "init", "label": "cx init · 初始化" }
+]

@@ -1,0 +1,97 @@
+/*
+ * cx 文档站自定义样式
+ * 基于 Rspress CSS 变量 / color-mix，自动适配浅色与深色模式。
+ */
+
+/* ---------- 品牌色 ---------- */
+:root {
+  --rp-c-brand: #2563eb;
+  --rp-c-brand-light: #3b82f6;
+  --rp-c-brand-lighter: #93c5fd;
+  --rp-c-brand-dark: #1d4ed8;
+  --rp-c-brand-darker: #1e40af;
+  --rp-c-brand-tint: #2563eb14;
+  --rp-radius: 0.75rem;
+}
+
+/* ---------- 侧边栏 ---------- */
+.rp-sidebar {
+  padding-right: 6px;
+}
+
+.rp-sidebar-item.rp-sidebar-group {
+  margin-top: 14px;
+  padding-top: 10px;
+  padding-bottom: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--rp-c-text-2);
+}
+
+.rp-sidebar-item.rp-sidebar-group:first-child {
+  margin-top: 0;
+}
+
+.rp-sidebar-item.rp-sidebar-group .rp-sidebar-item__left {
+  gap: 8px;
+}
+
+.rp-sidebar-item.rp-sidebar-group .rp-sidebar-item__left::before {
+  content: "";
+  width: 3px;
+  height: 14px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, var(--rp-c-brand-light), var(--rp-c-brand-dark));
+  flex: 0 0 auto;
+}
+
+.rp-sidebar-item--active,
+.rp-sidebar-item--active:hover {
+  font-weight: 600;
+}
+
+/* ---------- 顶部导航 ---------- */
+.rp-nav {
+  border-bottom: 1px solid var(--rp-c-divider-light);
+}
+
+/* ---------- 正文链接 ---------- */
+.rp-doc a,
+.rp-markdown a {
+  text-decoration-color: color-mix(in srgb, var(--rp-c-brand) 45%, transparent);
+  text-underline-offset: 3px;
+}
+
+.rp-doc a:hover,
+.rp-markdown a:hover {
+  text-decoration-color: var(--rp-c-brand);
+}
+
+/* ---------- 代码块 ---------- */
+.rp-codeblock {
+  border-radius: 10px;
+  box-shadow: 0 1px 2px #0000000a, 0 1px 0 #0000000a;
+}
+
+/* ---------- 表格 ---------- */
+.rp-doc table,
+.rp-markdown table {
+  display: table;
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid var(--rp-c-divider-light);
+}
+
+.rp-doc table th,
+.rp-markdown table th {
+  background-color: var(--rp-c-bg-soft);
+}
+
+.rp-doc table tr:nth-child(even) td,
+.rp-markdown table tr:nth-child(even) td {
+  background-color: color-mix(in srgb, var(--rp-c-bg-soft) 55%, transparent);
+}

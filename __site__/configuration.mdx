@@ -1,0 +1,54 @@
+---
+title: 配置
+description: config.yml 的位置、格式与路径展开规则
+---
+
+# 配置
+
+配置文件位于：
+
+- macOS / Linux：`$HOME/.config/cx/config.yml`
+- Windows：`%USERPROFILE%\.config\cx\config.yml`
+
+用 `cx init` 生成初始文件，之后手工编辑。
+
+## 格式
+
+```yaml
+paths:
+  - name: backup
+    path: ~/github/macos-backup
+  - name: katana-web
+    path: ~/work-pearus/katana-web
+  - name: katana-server
+    path: $HOME/work-pearus/katana-server
+```
+
+`name` 是别名，`path` 是本地目录路径。
+
+## 路径展开
+
+路径按原样存储，在**使用时**由 `cx` 与 `cx list` 展开：
+
+| 写法 | 展开规则 |
+| --- | --- |
+| `$VAR` / `${VAR}` | 从环境变量展开，例如 `$HOME/github`、`${HOME}/github` |
+| 开头的 `~` | 展开为用户主目录 |
+| Windows 上未设置的 `$HOME` | 回退到 `os.UserHomeDir()`（读取 `USERPROFILE`） |
+| 相对路径 | 相对于运行 `cx` 时进程的当前工作目录 |
+
+之所以在使用时展开，是因为输出的 `cd` 命令带双引号，shell 不会对其中的变量再做展开。
+
+### 限制
+
+- 只展开开头的裸 `~`；`~user`（其他用户的主目录）**不展开**
+- 路径中的换行会被拒绝——它无法在单条命令行中保留
+- 环境变量语法仅支持 `$VAR` / `${VAR}`
+- 允许重名别名：交互列表显示 `name  (path)` 帮助区分；`cx <alias>` 取排序后的第一条
+
+## 构建与版本
+
+- 构建任务集中在 `justfile`，npm scripts 转调 `just`
+- 版本号来自 `package.json`，由 `vstamp.yaml` 同步到 `cmd/root.go` 的 `version` 变量，构建时用 `-ldflags "-X cx/cmd.version=<ver>"` 注入
+- `just build-all` 一次构建 macOS / Linux / Windows 三个平台
+- 发布由 release-it 驱动，见 `.release-it.json`；文档站由 GitHub Actions 部署到 GitHub Pages

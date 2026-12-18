@@ -1,0 +1,40 @@
+---
+title: 常见问题
+description: 使用 cx 时容易遇到的约定与陷阱
+---
+
+# 常见问题
+
+## 为什么 stdout 只有 `cd` 行？
+
+shell 包装函数会对 stdout 无条件 `eval`。若帮助、提示或错误混进 stdout，就会被当成命令执行。因此所有非 `cd` 输出（含 `cx list`、`--dry-run`、错误）都写到 stderr。
+
+## 为什么裸 `cx` 在脚本里不工作？
+
+交互选择器需要终端读取按键。stdin 不是终端时，必须显式给出别名：`cx <alias>`。
+
+## 包装函数会不会递归调用自己？
+
+不会。函数虽然叫 `cx`，但函数体调用的是解析后的二进制绝对路径（如 `/usr/local/bin/cx`），而不是函数名。`cx init` 与 `cx list` 也能正常通过包装函数工作——它们的标准输出为空，eval 空字符串是空操作。
+
+> 函数名用 `cx` 而非 `:cx`，因为 macOS 自带的 bash 3.2 在 POSIX 模式下不接受 `:cx` 这样的函数名。
+
+## 为什么失败的跳转仍返回 0？
+
+包装函数返回的是 `eval` 的状态，不是二进制的退出码。需要精确退出码时，直接调用二进制：
+
+```bash
+/usr/local/bin/cx -e
+```
+
+## PowerShell 下含 `$` 或反引号的路径异常？
+
+cx 按 POSIX 规则转义 `\`、`"`、`$` 与反引号，而 PowerShell 用反引号（而非 `\`）作转义符。含反引号或 `$` 的路径可能无法正确 eval；含空格、中文与 `\` 的常规路径无问题。UNC 路径（如 `\\server\share`）请先验证。
+
+## macOS 提示「无法打开，因为无法验证开发者」？
+
+从下载获得的二进制可能被 Gatekeeper 拦截。用源码构建（`pnpm build`）或自行签名后使用。
+
+## Windows 支持 cmd.exe 吗？
+
+不支持。Windows 仅支持 PowerShell。安装包装函数并把二进制保存为 `cx.exe`；旧版 cmd.exe 包装文件（`cx.core.exe`、`cx.cmd`、`cx.bat`）需手工清理，见[快速开始](/quick-start)。

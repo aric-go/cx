@@ -1,0 +1,24 @@
+---
+title: cx list
+description: 按名称排序列出所有目录别名
+---
+
+# cx list · 列表
+
+读取配置，按名称排序，以 `NAME  DIRECTORY` 两列表格打印所有条目：
+
+```text
+NAME        DIRECTORY
+backup      /Users/me/github/macos-backup
+katana-web /Users/me/work-pearus/katana-web
+```
+
+```text
+cx list
+```
+
+- 输出中的路径是展开后的实际路径（`$VAR` 与 `~` 已解析），与跳转时使用的路径一致
+- 输出写到 stderr，以保持 stdout 仅供 `cd` 行使用（包装函数会 eval stdout）
+- 配置里没有任何条目时，提示先运行 `cx init`
+
+`cx list` 常用来确认别名拼写，或排查环境变量是否按预期展开。

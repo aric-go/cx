@@ -1,0 +1,50 @@
+---
+overview: true
+title: 介绍
+description: cx —— 用别名快速跳转到任意目录
+---
+
+# cx
+
+`cx` 是一个用 Go + Cobra + Viper + survey 编写的目录别名跳转工具。把常用目录登记为别名，之后用一条命令（或从交互列表中选择）即可跳转。
+
+```text
+cx github      # 直接跳到 github 别名对应的目录
+cx             # 打开可过滤的交互列表，选一个跳转
+```
+
+## 为什么需要一个 shell 函数
+
+子进程无法改变父 shell 的当前目录。因此 `cx` 本身并不执行 `chdir`，而是把一条 `cd "路径"` 打印到 **标准输出**，再由 shell 函数 `eval`（PowerShell 用 `Invoke-Expression`）这行输出完成真正的跳转。
+
+这也带来一条贯穿全工具的核心约定：
+
+> **stdout 只输出 `cd "..."` 行。** 帮助、版本、交互提示、`cx list`、`--dry-run` 结果与错误信息全部走 stderr。这样包装函数可以无条件 `eval` stdout，而不会被其它文本干扰。
+
+## 特性
+
+- **别名直达**：`cx <alias>` 跳过交互列表，脚本、非 TTY 环境同样可用
+- **交互选择**：裸 `cx` 打开 survey 模糊过滤列表（支持 vim 按键）
+- **路径展开**：配置中的 `$VAR`、`${VAR}` 与开头的 `~` 在使用时展开
+- **存在性校验**：`-e` 确保目标目录真实存在再跳转
+- **双平台**：macOS / Linux（bash、zsh）与 Windows PowerShell
+
+> Windows 仅支持 PowerShell，不支持 cmd.exe。
+
+## 安装概览
+
+```bash
+pnpm build          # 构建 dist/cx（或 npm run build）
+npm run bin:link    # 软链到 /usr/local/bin/cx
+cx init             # 生成配置文件并打印 shell 包装函数
+```
+
+完整步骤见[快速开始](/quick-start)；配置项见[配置](/configuration)。
+
+## 代码结构
+
+- `main.go` — 入口，调用 `cmd.Execute()`
+- `cmd/` — 薄 Cobra 命令定义（`root.go`、`init.go`、`list.go`）
+- `utils/` — 可复用逻辑：配置读写与路径展开、cd 行与 shell 片段渲染、终端检测
+- `internal/picker/` — survey.Select 交互选择器
+- `internal/assets/` — 内嵌 shell 片段模板

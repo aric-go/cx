@@ -1,0 +1,35 @@
+---
+title: cx init
+description: 创建示例配置文件并打印 shell 包装函数
+---
+
+# cx init · 初始化
+
+创建配置文件 `$HOME/.config/cx/config.yml`（Windows 为 `%USERPROFILE%\.config\cx\config.yml`），内含一个示例条目：
+
+```yaml
+paths:
+  - name: github
+    path: $HOME/github
+```
+
+```text
+cx init [-f|--force]
+```
+
+## 行为
+
+- 文件不存在时创建，并报告示例条目 `github -> $HOME/github`
+- 文件已存在时报告“保持不变”，不修改任何内容
+- `--force` / `-f` 用示例条目覆盖重建文件（会替换原有全部内容，谨慎使用）
+
+`cx init` **不修改**任何 shell rc 文件。每次运行（创建、已存在、`--force` 三种情况）都会把对应平台的 shell 包装函数打印到 stderr，可直接复制到 shell 配置中。包装函数里的二进制路径通过 `which cx` 解析，失败时回退到当前可执行文件路径。
+
+## 示例
+
+```bash
+cx init             # 不存在则创建，打印包装函数
+cx init --force     # 覆盖为示例条目
+```
+
+创建后用编辑器手工维护配置文件，添加或修改条目。cx 不会在运行时隐式保存配置。配置格式与路径展开规则见[配置](/configuration)。

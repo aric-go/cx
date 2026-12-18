@@ -1,0 +1,85 @@
+---
+title: 快速开始
+description: 分三步完成 cx 的安装与 shell 配置
+---
+
+# 快速开始
+
+按平台分两节，每节三步：**装二进制 → 配 shell → 配跳转条目**。
+
+## macOS / Linux
+
+### 1. 构建
+
+```bash
+pnpm build            # 产出 dist/cx
+npm run bin:link      # 软链到 /usr/local/bin/cx
+npm run bin:unlink    # 需要时解除软链
+```
+
+也可以直接用 just：`just macos-build`、`just build-all`（一次构建 macOS / Linux / Windows 三个平台）。
+
+### 2. 配 shell
+
+`cx init` 会打印下面这段包装函数（`gopath_bin` 自动填好），粘进 `~/.zshrc` 或 `~/.bashrc`；也可以直接 source 仓库里的 `scripts/gopath.sh`：
+
+```bash
+gopath_bin="/usr/local/bin/cx"
+cx() {
+    eval "$( "$gopath_bin" "$@" )"
+}
+```
+
+重开 shell（或执行 `source ~/.zshrc`）后生效。函数故意与二进制同名，但不会递归——函数体调用的是解析后的绝对路径 `$gopath_bin`。命令替换的引号 `eval "$( ... )"` 保证含连续空格或制表符的路径不被拆词。
+
+### 3. 使用
+
+```bash
+cx          # 交互选择 → 跳转
+cx github   # 直接跳到 github 别名
+cx -d       # 只显示路径（写到 stderr），不产生 cd 行
+cx -e       # 目录不存在则报错
+cx list     # 列出所有别名
+```
+
+## Windows — PowerShell
+
+### 1. 构建
+
+```bash
+pnpm build:windows    # 产出 dist/cx-windows-amd64.exe
+```
+
+把 exe 保存为 **`cx.exe`**（例如 `C:\bin\cx.exe`），并将 `C:\bin` 加入 PATH。扩展名必须是 `.exe`：PowerShell 的 `&` 调用运算符拒绝非可执行扩展名（`.bin` 会报“操作不被支持”）。
+
+### 2. 配 PowerShell
+
+`cx init` 会打印下面这段，粘进 PowerShell profile（`notepad $PROFILE` 打开；文件不存在时先执行 `New-Item -Type File -Force $PROFILE`）：
+
+```powershell
+function global:cx {
+    Invoke-Expression "$( & C:\bin\cx.exe @args )"
+}
+```
+
+重开 PowerShell 生效。
+
+### 3. 使用
+
+与 macOS 一致：`cx` 交互选择跳转，`cx github` 直接跳转，`cx -d` / `-e` / `list` 照常。
+
+> 含反引号 `` ` `` 或 `$` 的路径在 PowerShell 下可能转义异常（cx 按 POSIX 规则转义 `\`、`"`、`$`、反引号）。常规路径（空格、中文、`\`）无问题；UNC 路径请先行验证。
+
+### 旧版 cmd.exe 残留清理
+
+若此前使用过 cmd.exe 包装，删除同目录下的旧文件以免混淆：
+
+```powershell
+Remove-Item -Force -ErrorAction SilentlyContinue C:\bin\cx.core.exe,C:\bin\cx.cmd,C:\bin\cx.bat
+```
+
+## 下一步
+
+- [命令参考](/commands/) — 每个命令的参数与 flag
+- [配置](/configuration) — 配置文件格式与路径展开规则
+- [常见问题](/faq) — stdout 约定、退出码等注意事项

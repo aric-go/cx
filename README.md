@@ -1,6 +1,8 @@
 # cx
 > Cd to any path.
 
+Documentation: <https://aric-go.github.io/cx/>
+
 A directory-alias jump tool built with Go + Cobra + Viper + survey. Aliases
 live in `$HOME/.config/cx/config.yml`. Bare `cx` opens a fuzzy-filterable
 picker (survey.Select, vim keys), and the `cx` shell function evals the
@@ -12,7 +14,7 @@ directory, so the shell function does the actual `cd`.
 eval stdout unconditionally.
 
 Per-platform setup (macOS/Linux and Windows PowerShell) lives in
-[docs/config-guide.md](docs/config-guide.md).
+[docs/002-config-guide.md](docs/002-config-guide.md).
 
 ## Build & install
 
